@@ -3,6 +3,7 @@
 import { POLICIES } from "@/data/policies";
 import { cheapest, type OptionResult } from "@/lib/fare";
 import { familyById, stationById } from "@/lib/route";
+import { monthly } from "@/lib/share";
 import { t, type Key } from "@/lib/i18n";
 import { CONCESSIONS } from "@/data/fares";
 import type { Lang, OptionId, Passenger } from "@/lib/types";
@@ -18,11 +19,13 @@ export default function ComparePanel({
   options,
   trips,
   passenger,
+  days,
 }: {
   lang: Lang;
   options: OptionResult[] | null;
   trips: 1 | 2;
   passenger: Passenger;
+  days: number;
 }) {
   if (!options) {
     return (
@@ -47,7 +50,7 @@ export default function ComparePanel({
   return (
     <div>
       {passenger !== "adult" && (someNoConcession || cards.size > 0) && (
-        <div className="mb-3 space-y-1 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900">
+        <div className="mb-3 space-y-1 rounded-xl border border-warn-line bg-warn-bg px-3 py-2 text-xs leading-relaxed text-warn-ink">
           {[...cards].map((c) => (
             <p key={c}>{t(lang, "concessionCard", { card: c })}</p>
           ))}
@@ -80,6 +83,9 @@ export default function ComparePanel({
                 <div className="shrink-0 text-right">
                   <div className="num text-3xl font-semibold leading-none tracking-tight">{o.total}</div>
                   <div className="mt-1 text-xs text-mute">{t(lang, "baht")}</div>
+                  <div className="num mt-1.5 text-xs font-medium text-ink">
+                    ≈ {monthly(o.total, days).toLocaleString("en-US")} <span className="font-normal text-mute">{t(lang, "perMonth")}</span>
+                  </div>
                 </div>
               </div>
 

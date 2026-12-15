@@ -7,16 +7,15 @@ import { POLICIES } from "@/data/policies";
 import { calcOptions, cheapest } from "@/lib/fare";
 import { t } from "@/lib/i18n";
 import { familyOf } from "@/lib/route";
+import { favoriteKey, loadFavorites, MAX_FAVORITES, saveFavorites } from "@/lib/favorites";
+import { DEFAULT_DAYS, decodeTrip, encodeTrip, reverseTrip } from "@/lib/share";
 import type { FamilyId, Lang, Leg, Passenger } from "@/lib/types";
 import ComparePanel from "./ComparePanel";
+import FavoritesPanel from "./FavoritesPanel";
+import ThemeToggle from "./ThemeToggle";
 import LegList from "./LegList";
 import NetworkMap, { type LegDraft } from "./NetworkMap";
 import StationSearch from "./StationSearch";
-
-const PRESET: LegDraft[] = [
-  { from: "red-dark.RN10", to: "red-dark.RN01" },
-  { from: "blue.BL11", to: "blue.BL17" },
-];
 
 export default function Calculator() {
   const [lang, setLang] = useState<Lang>("th");
@@ -28,10 +27,31 @@ export default function Calculator() {
   const [focus, setFocus] = useState<FamilyId | null>(null);
   const [fly, setFly] = useState<{ ids: string[]; n: number } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [days, setDays] = useState(DEFAULT_DAYS);
+  const [favorites, setFavorites] = useState<string[]>([]);
+  const [shareNote, setShareNote] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);
+
+  // Read a shared link and saved favourites once, after hydration, so server and client HTML match.
+  useEffect(() => {
+    const s = decodeTrip(window.location.search);
+    if (s.legs.length) {
+      setLegs(s.legs);
+      setGaps(s.gaps);
+      flyTo(...s.legs.flatMap((l) => [l.from, l.to]));
+    }
+    setPassenger(s.passenger);
+    setTrips(s.trips);
+    setDays(s.days);
+    setLang(s.lang);
+    setFavorites(loadFavorites());
+    setReady(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const flyTo = (...ids: string[]) => setFly((f) => ({ ids, n: (f?.n ?? 0) + 1 }));
 
@@ -93,23 +113,82 @@ export default function Calculator() {
     setToast(null);
   }
 
-  function loadPreset() {
-    setLegs(PRESET);
-    setGaps([POLICIES.defaultTransferMin]);
-    setActive(0);
-    setFocus(null);
-    flyTo(...PRESET.flatMap((l) => [l.from!, l.to!]));
-  }
-
-  const options = useMemo(() => {
-    const done: Leg[] = [];
+  /** the leading legs that have both ends set; the rest is still being picked */
+  const done = useMemo(() => {
+    const out: Leg[] = [];
     for (const l of legs) {
-      if (l.from && l.to) done.push({ from: l.from, to: l.to });
+      if (l.from && l.to) out.push({ from: l.from, to: l.to });
       else break;
     }
-    if (!done.length) return null;
-    return calcOptions({ legs: done, gaps: gaps.slice(0, done.length - 1), passenger, trips });
-  }, [legs, gaps, passenger, trips]);
+    return out;
+  }, [legs]);
+  const doneGaps = useMemo(() => done.slice(1).map((_, i) => gaps[i] ?? POLICIES.defaultTransferMin), [done, gaps]);
+
+  const options = useMemo(
+    () => (done.length ? calcOptions({ legs: done, gaps: doneGaps, passenger, trips }) : null),
+    [done, doneGaps, passenger, trips],
+  );
+
+  const shareQuery = useMemo(
+    () => encodeTrip({ legs: done, gaps: doneGaps, passenger, trips, days, lang }),
+    [done, doneGaps, passenger, trips, days, lang],
+  );
+  const currentKey = done.length ? favoriteKey({ legs: done, gaps: doneGaps, passenger, trips }) : null;
+
+  // keep the address bar in step with the trip so "copy the URL" always shares what you see
+  useEffect(() => {
+    if (!ready) return;
+    const { pathname, hash } = window.location;
+    window.history.replaceState(null, "", `${pathname}${shareQuery ? `?${shareQuery}` : ""}${hash}`);
+  }, [ready, shareQuery]);
+
+  function swapTrip() {
+    if (!done.length) return;
+    const r = reverseTrip(done, doneGaps);
+    setLegs(r.legs);
+    setGaps(r.gaps);
+    setActive(0);
+    setToast(null);
+    setFocus(null);
+    flyTo(...r.legs.flatMap((l) => [l.from, l.to]));
+  }
+
+  async function shareLink() {
+    const url = `${window.location.origin}${window.location.pathname}${shareQuery ? `?${shareQuery}` : ""}`;
+    try {
+      if (navigator.share && window.matchMedia("(pointer: coarse)").matches) {
+        await navigator.share({ url, title: t(lang, "title") });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      setShareNote(t(lang, "shareCopied"));
+    } catch (e) {
+      if ((e as DOMException)?.name === "AbortError") return; // user closed the share sheet
+      setShareNote(t(lang, "shareFailed"));
+    }
+    setTimeout(() => setShareNote(null), 2500);
+  }
+
+  function updateFavorites(next: string[]) {
+    setFavorites(next);
+    saveFavorites(next);
+  }
+  function saveFavorite() {
+    if (!currentKey || favorites.includes(currentKey) || favorites.length >= MAX_FAVORITES) return;
+    updateFavorites([currentKey, ...favorites]);
+  }
+  function loadFavorite(key: string) {
+    const f = decodeTrip(key);
+    if (!f.legs.length) return;
+    setLegs(f.legs);
+    setGaps(f.gaps);
+    setPassenger(f.passenger);
+    setTrips(f.trips);
+    setActive(0);
+    setFocus(null);
+    setToast(null);
+    flyTo(...f.legs.flatMap((l) => [l.from, l.to]));
+  }
 
   const bestId = options ? cheapest(options) : null;
   const bestKey = (bestId ?? "regular") as "regular" | "day40" | "joint45";
@@ -130,18 +209,21 @@ export default function Calculator() {
               <p className="hidden text-xs text-mute sm:block">{t(lang, "subtitle")}</p>
             </div>
           </div>
-          <div role="group" aria-label="language" className="flex rounded-xl border border-line bg-page p-1 text-sm">
-            {(["th", "en"] as Lang[]).map((l) => (
-              <button
-                key={l}
-                type="button"
-                onClick={() => setLang(l)}
-                aria-pressed={lang === l}
-                className={`num h-9 w-12 rounded-lg font-medium ${lang === l ? "bg-card text-accent shadow-sm" : "text-mute"}`}
-              >
-                {l === "th" ? "ไทย" : "EN"}
-              </button>
-            ))}
+          <div className="flex items-center gap-2">
+            <ThemeToggle lang={lang} />
+            <div role="group" aria-label="language" className="flex rounded-xl border border-line bg-page p-1 text-sm">
+              {(["th", "en"] as Lang[]).map((l) => (
+                <button
+                  key={l}
+                  type="button"
+                  onClick={() => setLang(l)}
+                  aria-pressed={lang === l}
+                  className={`num h-9 w-12 rounded-lg font-medium ${lang === l ? "bg-card text-accent shadow-sm" : "text-mute"}`}
+                >
+                  {l === "th" ? "ไทย" : "EN"}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       </header>
@@ -180,26 +262,45 @@ export default function Calculator() {
 
         <section className="min-w-0 space-y-5 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
           <div className="rounded-2xl border border-line bg-card p-4 shadow-card">
-            <div className="mb-3 flex items-center justify-between gap-2">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-[15px] font-semibold">{t(lang, "yourTrip")}</h2>
-              <div className="flex items-center gap-3 text-xs">
-                <button type="button" onClick={clearAll} className="text-mute underline decoration-line underline-offset-4 hover:text-ink">
+              <div className="flex items-center gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={swapTrip}
+                  disabled={!done.length}
+                  aria-label={t(lang, "swap")}
+                  title={t(lang, "swap")}
+                  className="flex h-9 items-center gap-1 rounded-lg border border-line px-2.5 font-medium text-ink hover:bg-soft disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+                >
+                  <span aria-hidden className="num text-sm leading-none">⇅</span>
+                  {t(lang, "swapShort")}
+                </button>
+                <button
+                  type="button"
+                  onClick={shareLink}
+                  disabled={!done.length}
+                  className="h-9 rounded-lg border border-line px-2.5 font-medium text-ink hover:bg-soft disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+                >
+                  {t(lang, "share")}
+                </button>
+                <button type="button" onClick={clearAll} className="px-1 text-mute underline decoration-line underline-offset-4 hover:text-ink">
                   {t(lang, "clear")}
                 </button>
               </div>
+              <p role="status" aria-live="polite" className="w-full text-right text-xs text-good empty:hidden">
+                {shareNote}
+              </p>
             </div>
 
-            <button
-              type="button"
-              onClick={loadPreset}
-              className="mb-4 flex min-h-[48px] w-full items-center justify-between rounded-xl border border-accent/30 bg-soft px-3.5 text-left hover:border-accent"
-            >
-              <span>
-                <span className="block text-[11px] font-medium text-accent">{t(lang, "presetLabel")}</span>
-                <span className="text-[15px] font-semibold">{t(lang, "presetName")}</span>
-              </span>
-              <span className="text-xs text-mute">{t(lang, "presetNote")}</span>
-            </button>
+            <FavoritesPanel
+              lang={lang}
+              favorites={favorites}
+              currentKey={currentKey}
+              onSave={saveFavorite}
+              onLoad={loadFavorite}
+              onRemove={(k) => updateFavorites(favorites.filter((f) => f !== k))}
+            />
 
             <LegList
               lang={lang}
@@ -237,12 +338,39 @@ export default function Calculator() {
                 />
               </fieldset>
               <p className="col-span-2 text-xs text-mute">{t(lang, "tripsWhy")}</p>
+              <fieldset className="col-span-2 flex items-center justify-between gap-3">
+                <legend className="sr-only">{t(lang, "daysPerMonth")}</legend>
+                <span className="text-xs text-mute">{t(lang, "daysPerMonth")}</span>
+                <span className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    aria-label={t(lang, "daysLess")}
+                    onClick={() => setDays((d) => Math.max(1, d - 1))}
+                    disabled={days <= 1}
+                    className="num grid h-10 w-10 place-items-center rounded-lg border border-line bg-card text-lg hover:bg-soft disabled:opacity-40"
+                  >
+                    −
+                  </button>
+                  <span className="num w-16 text-center text-[15px] font-medium" aria-live="polite">
+                    {days} {t(lang, "days")}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={t(lang, "daysMore")}
+                    onClick={() => setDays((d) => Math.min(31, d + 1))}
+                    disabled={days >= 31}
+                    className="num grid h-10 w-10 place-items-center rounded-lg border border-line bg-card text-lg hover:bg-soft disabled:opacity-40"
+                  >
+                    +
+                  </button>
+                </span>
+              </fieldset>
             </div>
           </div>
 
           <div id="compare" className="scroll-mt-4">
             <h2 className="mb-2 px-1 text-[15px] font-semibold">{t(lang, "compare")}</h2>
-            <ComparePanel lang={lang} options={options} trips={trips} passenger={passenger} />
+            <ComparePanel lang={lang} options={options} trips={trips} passenger={passenger} days={days} />
           </div>
 
           <details className="rounded-2xl border border-line bg-card p-4 text-xs leading-relaxed text-mute">
@@ -262,7 +390,7 @@ export default function Calculator() {
       {options && (
         <a
           href="#compare"
-          className="fixed inset-x-3 bottom-3 z-30 flex items-center justify-between rounded-2xl bg-ink px-4 py-3 text-white shadow-card lg:hidden"
+          className="fixed inset-x-3 bottom-3 z-30 flex items-center justify-between rounded-2xl bg-ink px-4 py-3 text-page shadow-card lg:hidden"
         >
           <span className="text-sm">
             <span className="block text-[11px] opacity-70">{t(lang, "best")}</span>
@@ -294,7 +422,7 @@ function Chip({
       onClick={onClick}
       aria-pressed={on}
       className={`flex h-9 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium transition-colors ${
-        on ? "border-ink bg-ink text-white" : "border-line bg-card text-ink hover:bg-soft"
+        on ? "border-ink bg-ink text-page" : "border-line bg-card text-ink hover:bg-soft"
       }`}
     >
       {color && <span aria-hidden className="h-2.5 w-2.5 rounded-full" style={{ background: color }} />}

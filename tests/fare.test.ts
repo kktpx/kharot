@@ -240,3 +240,94 @@ describe("joint ticket time rules", () => {
     for (const g of j([10]).groups!) expect(g.fare).toBeLessThanOrEqual(45);
   });
 });
+
+describe("share links", () => {
+  const trip = { legs: preset, gaps: [25], passenger: "student" as const, trips: 2 as const, days: 20, lang: "en" as const };
+
+  it("round-trips a trip through the query string", async () => {
+    const { encodeTrip, decodeTrip } = await import("@/lib/share");
+    expect(decodeTrip(encodeTrip(trip))).toEqual(trip);
+  });
+  it("omits defaults so a plain trip stays short", async () => {
+    const { encodeTrip } = await import("@/lib/share");
+    expect(encodeTrip({ legs: [preset[0]] })).toBe(`r=${RANGSIT}~${KTA}`);
+  });
+  it("cuts the trip at the first bad leg and ignores bad values", async () => {
+    const { decodeTrip } = await import("@/lib/share");
+    const d = decodeTrip(`r=${RANGSIT}~${KTA},nope~${SUTTHISAN},${BANG_SUE_BLUE}~${SUTTHISAN}&g=999&p=admin&n=9&d=0&l=fr`);
+    expect(d.legs).toEqual([preset[0]]);
+    expect(d).toMatchObject({ gaps: [], passenger: "adult", trips: 1, days: 22, lang: "th" });
+  });
+  it("falls back to the default gap for a bad gap value", async () => {
+    const { decodeTrip } = await import("@/lib/share");
+    expect(decodeTrip(`r=${RANGSIT}~${KTA},${BANG_SUE_BLUE}~${SUTTHISAN}&g=-5`).gaps).toEqual([10]);
+    expect(decodeTrip(`r=${RANGSIT}~${KTA},${BANG_SUE_BLUE}~${SUTTHISAN}&g=500`).gaps).toEqual([10]);
+  });
+  it("reverses a multi-leg trip end to end", async () => {
+    const { reverseTrip } = await import("@/lib/share");
+    const r = reverseTrip(preset, [25]);
+    expect(r.legs).toEqual([
+      { from: SUTTHISAN, to: BANG_SUE_BLUE },
+      { from: KTA, to: RANGSIT },
+    ]);
+    expect(r.gaps).toEqual([25]);
+    expect(reverseTrip(r.legs, r.gaps).legs).toEqual(preset);
+  });
+  it("prices the way back for the reversed trip", async () => {
+    const { reverseTrip } = await import("@/lib/share");
+    const r = reverseTrip(preset, [10]);
+    const fwd = calcOptions({ legs: preset, gaps: [10], passenger: "adult", trips: 1 })!;
+    const back = calcOptions({ legs: r.legs, gaps: r.gaps, passenger: "adult", trips: 1 })!;
+    expect(back.map((o) => o.total)).toEqual(fwd.map((o) => o.total));
+  });
+});
+
+describe("favourites", () => {
+  const store = new Map<string, string>();
+  const fake = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, v),
+  };
+  const withStorage = async <T>(fn: () => Promise<T> | T) => {
+    store.clear();
+    (globalThis as { localStorage?: unknown }).localStorage = fake;
+    try {
+      return await fn();
+    } finally {
+      delete (globalThis as { localStorage?: unknown }).localStorage;
+    }
+  };
+
+  it("saves and loads, capped at the maximum", async () => {
+    const f = await import("@/lib/favorites");
+    await withStorage(() => {
+      const many = Array.from({ length: f.MAX_FAVORITES + 3 }, (_, i) => `r=${RANGSIT}~${KTA}&d=${i + 1}`);
+      f.saveFavorites(many);
+      expect(f.loadFavorites()).toEqual(many.slice(0, f.MAX_FAVORITES));
+    });
+  });
+  it("survives corrupt or missing storage", async () => {
+    const f = await import("@/lib/favorites");
+    expect(f.loadFavorites()).toEqual([]); // no localStorage at all
+    await withStorage(() => {
+      store.set("kharot.favorites.v1", "{not json");
+      expect(f.loadFavorites()).toEqual([]);
+      store.set("kharot.favorites.v1", JSON.stringify({ a: 1 }));
+      expect(f.loadFavorites()).toEqual([]);
+      store.set("kharot.favorites.v1", JSON.stringify(["x", 5, null]));
+      expect(f.loadFavorites()).toEqual(["x"]);
+    });
+  });
+  it("gives the same key for the same trip and labels it in both languages", async () => {
+    const f = await import("@/lib/favorites");
+    const a = f.favoriteKey({ legs: preset, gaps: [10], passenger: "adult", trips: 1 });
+    expect(a).toBe(f.favoriteKey({ legs: preset, gaps: [10], passenger: "adult", trips: 1 }));
+    expect(a).not.toBe(f.favoriteKey({ legs: preset, gaps: [10], passenger: "adult", trips: 2 }));
+    expect(f.favoriteLabel(a, "en")!.label).toMatch(/Rangsit.*Sutthisan/);
+    expect(f.favoriteLabel(a, "th")!.label).toContain("รังสิต");
+  });
+  it("hides a favourite whose stations no longer exist", async () => {
+    const f = await import("@/lib/favorites");
+    expect(f.favoriteLabel("r=gone.X1~gone.X2", "en")).toBeNull();
+  });
+});

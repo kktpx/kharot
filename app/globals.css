@@ -8,17 +8,40 @@
   --ink: #0f172a;
   --mute: #5b6b82;
   --line: #e3e9f2;
-  --accent: #2563eb;
-  --soft: #eaf1ff;
+  --accent: #0f766e;
+  --soft: #e7f4f2;
   --good: #0a8f5b;
   --goodsoft: #e6f6ef;
   --map: #eef3fa;
+  --warn-bg: #fffbeb;
+  --warn-line: #fde68a;
+  --warn-ink: #78350f;
+}
+
+:root[data-theme="dark"] {
+  --page: #000000;
+  --card: #0e0e10;
+  --ink: #f1f1f2;
+  --mute: #9a9aa1;
+  --line: #28282c;
+  --accent: #2dd4bf;
+  --soft: #0f2623;
+  --good: #34d399;
+  --goodsoft: #0b2a1f;
+  --map: #09090a;
+  --warn-bg: #241d0c;
+  --warn-line: #5b4a1a;
+  --warn-ink: #fcd34d;
 }
 
 html {
   background: var(--page);
   color: var(--ink);
   color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 body {

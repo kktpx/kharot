@@ -22,9 +22,15 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1 };
 
+// Runs before first paint so a dark-mode visitor never sees a white flash.
+const THEME_SCRIPT = `try{var m=localStorage.getItem("kharot.theme");if(m!=="light"&&m!=="dark")m=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=m}catch(e){}`;
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="th" className={`${ui.variable} ${num.variable}`}>
+    <html lang="th" className={`${ui.variable} ${num.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="min-h-screen bg-page font-sans text-ink">{children}</body>
     </html>
   );
