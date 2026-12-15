@@ -65,7 +65,7 @@ export default function LegList({ lang, legs, gaps, active, onActivate, onRemove
                       </button>
                     </span>
                     {gap > POLICIES.joint.transferWindowMin && (
-                      <span className="text-amber-700">{t(lang, "longGap")}</span>
+                      <span className="text-warn-ink">{t(lang, "longGap")}</span>
                     )}
                   </div>
                 </div>

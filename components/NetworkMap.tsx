@@ -25,7 +25,6 @@ interface Props {
 const PAD = 90;
 const { minX, minY, maxX, maxY } = LAYOUT.bounds;
 const VB = { x: minX - PAD, y: minY - PAD, w: maxX - minX + PAD * 2, h: maxY - minY + PAD * 2 };
-const ACCENT = "#2563EB";
 
 export default function NetworkMap({ lang, legs, active, focusFamily, flyTo, onPick }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
@@ -238,7 +237,7 @@ export default function NetworkMap({ lang, legs, active, focusFamily, flyTo, onP
               key={i}
               points={p.pts.map((q) => `${q.x},${q.y}`).join(" ")}
               fill="none"
-              stroke={ACCENT}
+              style={{ stroke: "var(--accent)" }}
               strokeOpacity={p.active ? 0.38 : 0.2}
               strokeWidth={16}
               strokeLinecap="round"
@@ -299,7 +298,8 @@ export default function NetworkMap({ lang, legs, active, focusFamily, flyTo, onP
                 cx={p.x}
                 cy={p.y}
                 r={r}
-                fill={onPath ? line.color : "#fff"}
+                fill={onPath ? line.color : undefined}
+                style={onPath ? undefined : { fill: "var(--card)" }}
                 stroke={line.color}
                 strokeWidth={2.4 * u}
                 opacity={faded}
@@ -319,8 +319,8 @@ export default function NetworkMap({ lang, legs, active, focusFamily, flyTo, onP
             const h = 20 * u;
             return (
               <g key={`m-${id}`} pointerEvents="none">
-                <rect x={p.x - w / 2} y={p.y - 34 * u} width={w} height={h} rx={5 * u} fill="#0F172A" />
-                <path d={`M ${p.x - 4 * u} ${p.y - 14 * u} L ${p.x} ${p.y - 8 * u} L ${p.x + 4 * u} ${p.y - 14 * u} Z`} fill="#0F172A" />
+                <rect x={p.x - w / 2} y={p.y - 34 * u} width={w} height={h} rx={5 * u} style={{ fill: "var(--ink)" }} />
+                <path d={`M ${p.x - 4 * u} ${p.y - 14 * u} L ${p.x} ${p.y - 8 * u} L ${p.x + 4 * u} ${p.y - 14 * u} Z`} style={{ fill: "var(--ink)" }} />
                 <text
                   x={p.x}
                   y={p.y - 34 * u + h / 2}
@@ -328,8 +328,7 @@ export default function NetworkMap({ lang, legs, active, focusFamily, flyTo, onP
                   dominantBaseline="central"
                   fontSize={11 * u}
                   fontWeight={600}
-                  fill="#fff"
-                  style={{ fontFamily: "var(--font-num)" }}
+                  style={{ fontFamily: "var(--font-num)", fill: "var(--page)" }}
                 >
                   {tags[0]}
                 </text>
@@ -364,17 +363,17 @@ export default function NetworkMap({ lang, legs, active, focusFamily, flyTo, onP
         </g>
       </svg>
 
-      <div className="absolute bottom-3 right-3 flex flex-col overflow-hidden rounded-xl border border-[var(--line)] bg-white shadow-sm">
-        <button type="button" aria-label="zoom in" className="num h-11 w-11 text-xl hover:bg-slate-50" onClick={() => zoomAt(1.5, center)}>
+      <div className="absolute bottom-3 right-3 flex flex-col overflow-hidden rounded-xl border border-[var(--line)] bg-card shadow-sm">
+        <button type="button" aria-label="zoom in" className="num h-11 w-11 text-xl hover:bg-soft" onClick={() => zoomAt(1.5, center)}>
           +
         </button>
-        <button type="button" aria-label="zoom out" className="num h-11 w-11 border-t border-[var(--line)] text-xl hover:bg-slate-50" onClick={() => zoomAt(1 / 1.5, center)}>
+        <button type="button" aria-label="zoom out" className="num h-11 w-11 border-t border-[var(--line)] text-xl hover:bg-soft" onClick={() => zoomAt(1 / 1.5, center)}>
           −
         </button>
         <button
           type="button"
           aria-label="reset"
-          className="h-11 w-11 border-t border-[var(--line)] text-xs hover:bg-slate-50"
+          className="h-11 w-11 border-t border-[var(--line)] text-xs hover:bg-soft"
           onClick={() => setView({ k: 1, tx: 0, ty: 0 })}
         >
           ⤢
@@ -412,13 +411,11 @@ function Label({
       textAnchor={anchor}
       fontSize={11.5 * u}
       fontWeight={weight}
-      fill="#0F172A"
-      stroke="#fff"
       strokeWidth={4 * u}
       paintOrder="stroke"
       strokeLinejoin="round"
       pointerEvents="none"
-      style={{ fontFamily: "var(--font-ui)" }}
+      style={{ fontFamily: "var(--font-ui)", fill: "var(--ink)", stroke: "var(--map)" }}
     >
       {text}
     </text>

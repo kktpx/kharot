@@ -18,6 +18,7 @@ const config: Config = {
         soft: "var(--soft)",
         good: "var(--good)",
         goodsoft: "var(--goodsoft)",
+        warn: { bg: "var(--warn-bg)", line: "var(--warn-line)", ink: "var(--warn-ink)" },
       },
       fontFamily: {
         sans: ["var(--font-ui)", "system-ui", "sans-serif"],
