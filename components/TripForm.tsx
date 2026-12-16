@@ -33,6 +33,7 @@ interface Props {
   onExpand?: () => void;
   /** extra legs after the first, for the summary */
   extraLegs?: number;
+  onClear?: () => void;
 }
 
 const PersonIcon = (
@@ -160,6 +161,15 @@ export default function TripForm(p: Props) {
         </svg>
         {p.canCalculate ? t(lang, "calculate") : t(lang, "calculateWait")}
       </button>
+      {leg.from && p.onClear && (
+        <button
+          type="button"
+          onClick={p.onClear}
+          className="mt-3 flex h-11 w-full items-center justify-center rounded-xl border border-line text-[14px] font-medium text-mute hover:bg-soft hover:text-ink lg:h-10 lg:text-[13px]"
+        >
+          {t(lang, "clear")}
+        </button>
+      )}
       {p.footer}
       </div>
     </div>
