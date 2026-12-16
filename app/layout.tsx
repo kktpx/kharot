@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Anuphan, Inter } from "next/font/google";
 import "./globals.css";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from "@/lib/site";
 
 const ui = Anuphan({
   subsets: ["thai", "latin"],
@@ -16,8 +17,21 @@ const num = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "ค่ารถ Kharot · Bangkok rail fares 2027",
-  description: "Compare Bangkok rail fares: normal, 40 THB/day and the 17–45 THB joint ticket.",
+  metadataBase: new URL(SITE_URL),
+  title: SITE_TITLE,
+  description: SITE_DESCRIPTION,
+  applicationName: SITE_NAME,
+  // Share links carry the trip in ?r=…, so every variant points back to the home page.
+  alternates: { canonical: "/" },
+  openGraph: {
+    type: "website",
+    locale: "th_TH",
+    siteName: SITE_NAME,
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    url: "/",
+  },
+  twitter: { card: "summary_large_image", title: SITE_TITLE, description: SITE_DESCRIPTION },
 };
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1 };
