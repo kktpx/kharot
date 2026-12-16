@@ -4,7 +4,7 @@ import { POLICIES } from "@/data/policies";
 import { connectionsFrom, familyById, familyOf, findPath, hubOf, stationById } from "@/lib/route";
 import { t } from "@/lib/i18n";
 import type { Lang } from "@/lib/types";
-import type { LegDraft } from "./NetworkMap";
+import type { LegDraft } from "@/lib/tripMarks";
 
 interface Props {
   lang: Lang;
@@ -15,16 +15,24 @@ interface Props {
   onRemove: (i: number) => void;
   onGap: (i: number, minutes: number) => void;
   onAddLeg: (stationId: string) => void;
+  /** rows before this index are shown elsewhere (the trip form), so they are not drawn here */
+  startAt?: number;
+  /** inside the trip card: lighter, and silent when there is nothing to add */
+  compact?: boolean;
 }
 
-export default function LegList({ lang, legs, gaps, active, onActivate, onRemove, onGap, onAddLeg }: Props) {
+export default function LegList({ lang, legs, gaps, active, onActivate, onRemove, onGap, onAddLeg, startAt = 0, compact = false }: Props) {
   const last = legs[legs.length - 1];
   const conns = last?.to ? connectionsFrom(last.to) : [];
+  if (compact && !last?.to) return null;
+  if (compact && conns.length === 0 && legs.length <= startAt) return null;
 
   return (
-    <div>
+    <div className={compact ? "mt-3 rounded-2xl bg-page p-3" : undefined}>
+      {compact && <h2 className="mb-2 text-[13px] font-semibold">{t(lang, "legsTitle")}</h2>}
       <ol>
         {legs.map((leg, i) => {
+          if (i < startAt) return null;
           const fam = leg.from ? familyById.get(familyOf(leg.from))! : null;
           const hops = leg.from && leg.to ? findPath(leg.from, leg.to)?.hops : undefined;
           const isActive = i === active;
@@ -126,11 +134,11 @@ export default function LegList({ lang, legs, gaps, active, onActivate, onRemove
         })}
       </ol>
 
-      <div className="mt-3 pl-11">
+      <div className={`mt-3 ${legs.length > startAt ? "pl-11" : ""}`}>
         {!last?.to ? (
           <p className="text-xs text-mute">{t(lang, "needDest")}</p>
         ) : conns.length === 0 ? (
-          <p className="text-xs text-mute">{t(lang, "noConnection")}</p>
+          compact ? null : <p className="text-xs text-mute">{t(lang, "noConnection")}</p>
         ) : (
           <div className="flex flex-wrap gap-2">
             {conns.map((c) => (

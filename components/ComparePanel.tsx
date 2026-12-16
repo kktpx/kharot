@@ -66,7 +66,7 @@ export default function ComparePanel({
           return (
             <li
               key={o.id}
-              className={`rounded-2xl border bg-card p-4 shadow-card ${isBest ? "border-good ring-1 ring-good" : "border-line"}`}
+              className={`rounded-3xl border bg-card p-4 shadow-card ${isBest ? "border-good ring-1 ring-good" : "border-line"}`}
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">

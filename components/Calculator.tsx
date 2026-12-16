@@ -1,21 +1,28 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Logo from "./Logo";
 import { useEffect, useMemo, useState } from "react";
-import { FAMILIES } from "@/data/lines";
+import { LINES } from "@/data/lines";
 import { POLICIES } from "@/data/policies";
 import { calcOptions, cheapest } from "@/lib/fare";
 import { t } from "@/lib/i18n";
-import { familyOf } from "@/lib/route";
+import { familyById, familyOf } from "@/lib/route";
 import { favoriteKey, loadFavorites, MAX_FAVORITES, saveFavorites } from "@/lib/favorites";
 import { DEFAULT_DAYS, decodeTrip, encodeTrip, reverseTrip } from "@/lib/share";
-import type { FamilyId, Lang, Leg, Passenger } from "@/lib/types";
+import type { Lang, Leg, Passenger } from "@/lib/types";
 import ComparePanel from "./ComparePanel";
 import FavoritesPanel from "./FavoritesPanel";
 import ThemeToggle from "./ThemeToggle";
 import LegList from "./LegList";
-import NetworkMap, { type LegDraft } from "./NetworkMap";
-import StationSearch from "./StationSearch";
+import type { LegDraft } from "@/lib/tripMarks";
+import TripForm from "./TripForm";
+
+// Leaflet touches `window`, so it loads in the browser only (the page is statically exported)
+const GeoMap = dynamic(() => import("./GeoMap"), {
+  ssr: false,
+  loading: () => <div className="absolute inset-0 animate-pulse bg-[var(--map)]" />,
+});
 
 export default function Calculator() {
   const [lang, setLang] = useState<Lang>("th");
@@ -24,7 +31,8 @@ export default function Calculator() {
   const [active, setActive] = useState(0);
   const [passenger, setPassenger] = useState<Passenger>("adult");
   const [trips, setTrips] = useState<1 | 2>(1);
-  const [focus, setFocus] = useState<FamilyId | null>(null);
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set()); // line ids switched off by the chips
+  const [sheet, setSheet] = useState(false); // phones: is the results sheet pulled up
   const [fly, setFly] = useState<{ ids: string[]; n: number } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [days, setDays] = useState(DEFAULT_DAYS);
@@ -76,16 +84,41 @@ export default function Calculator() {
       setLegs([{ from: leg.from, to: id }]);
     } else {
       setLegs([{ from: id }]); // first tap, a tap on another family, or a restart
-      setFocus(fam);
     }
     setGaps([]);
+  }
+
+  /** Origin field: starts the trip over on the chosen station (keeps the destination if it is on the same line). */
+  function setFrom(id: string) {
+    const to = legs[0]?.to;
+    const keep = to && to !== id && familyOf(to) === familyOf(id) ? to : undefined;
+    setLegs([{ from: id, to: keep }]);
+    setGaps([]);
+    setActive(0);
+    setToast(null);
+    flyTo(id);
+  }
+
+  /** Destination field: same line as the origin only; other lines are added with "+ change line". */
+  function setTo(id: string) {
+    const from = legs[0]?.from;
+    if (!from || id === from || familyOf(id) !== familyOf(from)) return;
+    setLegs([{ from, to: id }]);
+    setGaps([]);
+    setActive(0);
+    setToast(null);
+    flyTo(from, id);
+  }
+
+  function goToPrices() {
+    setSheet(true);
+    document.getElementById("compare")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function addLeg(stationId: string) {
     setLegs([...legs, { from: stationId }]);
     setGaps([...gaps, POLICIES.defaultTransferMin]);
     setActive(legs.length);
-    setFocus(familyOf(stationId));
     flyTo(stationId);
   }
 
@@ -100,7 +133,6 @@ export default function Calculator() {
     const leg = legs[i];
     const target = leg.to ?? leg.from;
     if (target) {
-      setFocus(familyOf(target));
       flyTo(...[leg.from, leg.to].filter((x): x is string => !!x));
     }
   }
@@ -109,7 +141,6 @@ export default function Calculator() {
     setLegs([{}]);
     setGaps([]);
     setActive(0);
-    setFocus(null);
     setToast(null);
   }
 
@@ -149,7 +180,6 @@ export default function Calculator() {
     setGaps(r.gaps);
     setActive(0);
     setToast(null);
-    setFocus(null);
     flyTo(...r.legs.flatMap((l) => [l.from, l.to]));
   }
 
@@ -185,7 +215,6 @@ export default function Calculator() {
     setPassenger(f.passenger);
     setTrips(f.trips);
     setActive(0);
-    setFocus(null);
     setToast(null);
     flyTo(...f.legs.flatMap((l) => [l.from, l.to]));
   }
@@ -196,265 +225,279 @@ export default function Calculator() {
   const activeLeg = legs[active] ?? {};
   const prompt = !activeLeg.from ? t(lang, "tapOrigin") : !activeLeg.to ? t(lang, "tapDest") : t(lang, "mapHelp");
 
-  return (
-    <div className="min-h-screen">
-      <header className="border-b border-line bg-card">
-        <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-4 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
-            <Logo size={36} />
-            <div>
-              <h1 className="text-[17px] font-semibold leading-tight">
-                {t(lang, "title")}
-              </h1>
-              <p className="hidden text-xs text-mute sm:block">{t(lang, "subtitle")}</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <ThemeToggle lang={lang} />
-            <div role="group" aria-label="language" className="flex rounded-xl border border-line bg-page p-1 text-sm">
-              {(["th", "en"] as Lang[]).map((l) => (
-                <button
-                  key={l}
-                  type="button"
-                  onClick={() => setLang(l)}
-                  aria-pressed={lang === l}
-                  className={`num h-9 w-12 rounded-lg font-medium ${lang === l ? "bg-card text-accent shadow-sm" : "text-mute"}`}
-                >
-                  {l === "th" ? "ไทย" : "EN"}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      </header>
+  const hasSheet = !!options || favorites.length > 0;
 
-      <main className="mx-auto grid max-w-[1400px] gap-5 px-4 pb-28 pt-5 sm:px-6 lg:grid-cols-[minmax(0,1fr)_440px] lg:pb-8">
-        <section aria-label="map" className="min-w-0">
-          <div className="rounded-2xl border border-line bg-card p-3 shadow-card sm:p-4">
-            <div className="grid gap-3 xl:grid-cols-[minmax(0,320px)_1fr] xl:items-center">
-              <StationSearch
-                lang={lang}
-                onPick={(id) => {
-                  pick(id);
-                  flyTo(id);
-                }}
-              />
+  const toggleLine = (id: string) =>
+    setHidden((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  const groups = ["BTS", "MRT", "SRT"].map((key) => ({
+    key,
+    lines: LINES.filter((l) => {
+      const op = familyById.get(l.family)!.operator;
+      return (op === "MRTA" ? "MRT" : op) === key;
+    }),
+  }));
+  const [filterOpen, setFilterOpen] = useState(false);
+  const shownLines = LINES.length - hidden.size;
+  const lineFilter = (
+    <div className="mt-3 border-t border-line pt-2">
+      <button
+        type="button"
+        aria-expanded={filterOpen}
+        onClick={() => setFilterOpen((v) => !v)}
+        className="flex h-10 w-full items-center justify-between rounded-xl px-1 text-[13px] font-medium hover:bg-soft"
+      >
+        <span className="flex items-center gap-2">
+          <span aria-hidden className="flex -space-x-1">
+            {["#2E9E4F", "#1E50A0", "#B3202A"].map((c) => (
+              <span key={c} className="h-3 w-3 rounded-full ring-2 ring-[var(--card)]" style={{ background: c }} />
+            ))}
+          </span>
+          {t(lang, "mapLines")}
+          <span className="num text-mute">
+            {shownLines}/{LINES.length}
+          </span>
+        </span>
+        <span aria-hidden className={`text-mute transition-transform ${filterOpen ? "rotate-180" : ""}`}>
+          ▾
+        </span>
+      </button>
+      {filterOpen && (
+        <div className="mt-1 space-y-2.5 pb-1">
+          <button
+            type="button"
+            onClick={() => setHidden(hidden.size === 0 ? new Set(LINES.map((l) => l.id)) : new Set())}
+            className="text-xs font-medium text-accent"
+          >
+            {hidden.size === 0 ? t(lang, "mapHideAll") : t(lang, "mapShowAll")}
+          </button>
+          {groups.map((g) => (
+            <div key={g.key}>
+              <p className="num mb-1 text-[11px] font-semibold text-mute">{g.key}</p>
               <div className="flex flex-wrap gap-1.5">
-                <Chip on={focus === null} onClick={() => setFocus(null)}>
-                  {t(lang, "allLines")}
-                </Chip>
-                {FAMILIES.map((f) => (
-                  <Chip key={f.id} on={focus === f.id} onClick={() => setFocus(focus === f.id ? null : f.id)} color={f.color}>
-                    {f.name[lang]}
-                  </Chip>
-                ))}
+                {g.lines.map((l) => {
+                  const off = hidden.has(l.id);
+                  return (
+                    <button
+                      key={l.id}
+                      type="button"
+                      aria-pressed={!off}
+                      onClick={() => toggleLine(l.id)}
+                      className={`flex h-9 items-center gap-1.5 rounded-full border border-line px-3 text-[13px] font-medium hover:bg-soft ${off ? "bg-transparent text-mute line-through opacity-70" : "bg-card"}`}
+                    >
+                      <span aria-hidden className="h-2.5 w-2.5 rounded-full" style={{ background: off ? "transparent" : l.color, boxShadow: `inset 0 0 0 2px ${l.color}` }} />
+                      {l.name[lang]}
+                    </button>
+                  );
+                })}
               </div>
             </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 
-            <div className="mt-3 h-[min(68vh,640px)] min-h-[380px]">
-              <NetworkMap lang={lang} legs={legs} active={active} focusFamily={focus} flyTo={fly} onPick={pick} />
+  const toggles = (
+    <div className="flex shrink-0 items-center gap-1.5">
+      <ThemeToggle lang={lang} />
+      <div role="group" aria-label="language" className="flex rounded-xl border border-line bg-page p-0.5 text-sm">
+        {(["th", "en"] as Lang[]).map((l) => (
+          <button
+            key={l}
+            type="button"
+            onClick={() => setLang(l)}
+            aria-pressed={lang === l}
+            className={`num h-8 w-10 rounded-lg text-[13px] font-medium ${lang === l ? "bg-card text-accent shadow-sm" : "text-mute"}`}
+          >
+            {l === "th" ? "ไทย" : "EN"}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="relative">
+      <div
+        className={`relative h-[100dvh] min-h-[520px] overflow-hidden lg:[--sheet-h:0px] ${hasSheet ? "[--sheet-h:4.5rem]" : "[--sheet-h:0px]"}`}
+      >
+        <GeoMap lang={lang} legs={legs} active={active} hiddenLines={hidden} flyTo={fly} onPick={pick} />
+
+        {/* Google-Maps style: on desktop the form and the results float on the left, the line chips run along the top and the toggles sit top right;
+            on phones the form and chips float on top and the results are a bottom sheet. */}
+        <div className="absolute right-4 top-4 z-[600] hidden rounded-2xl border border-line bg-card p-1 shadow-card lg:block">{toggles}</div>
+
+        <div className="contents lg:no-scrollbar lg:pointer-events-none lg:absolute lg:bottom-4 lg:left-4 lg:top-4 lg:z-[600] lg:flex lg:w-[440px] lg:flex-col lg:gap-3 lg:overflow-y-auto lg:overscroll-contain">
+          <div className="no-scrollbar absolute inset-x-3 top-3 z-[600] max-h-[calc(100dvh-6rem)] space-y-2 overflow-y-auto lg:pointer-events-auto lg:static lg:inset-auto lg:max-h-none lg:overflow-visible">
+            <div className="flex items-center justify-between gap-2 rounded-2xl border border-line bg-card/95 py-1.5 pl-2.5 pr-1.5 shadow-card backdrop-blur lg:justify-start lg:rounded-full lg:py-2 lg:pr-4">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <Logo size={30} />
+                <h1 className="truncate text-[16px] font-semibold leading-tight">{t(lang, "title")}</h1>
+              </div>
+              <div className="lg:hidden">{toggles}</div>
             </div>
-            <p className="mt-2 text-xs text-mute" aria-live="polite">
+
+            <TripForm
+              lang={lang}
+              leg={legs[0] ?? {}}
+              hasMoreLegs={legs.length > 1}
+              passenger={passenger}
+              trips={trips}
+              canSwap={done.length > 0}
+              canCalculate={done.length > 0}
+              onFrom={setFrom}
+              onTo={setTo}
+              onFocusField={() => setActive(0)}
+              onSwap={swapTrip}
+              onPassenger={setPassenger}
+              onTrips={setTrips}
+              onCalculate={goToPrices}
+              legs={
+                legs[0]?.to ? (
+                  <LegList
+                      lang={lang}
+                      legs={legs}
+                      gaps={gaps}
+                      active={active}
+                      startAt={1}
+                      compact
+                      onActivate={activate}
+                      onRemove={removeLeg}
+                      onGap={(i, m) => setGaps(gaps.map((g, k) => (k === i ? m : g)))}
+                      onAddLeg={addLeg}
+                    />
+                ) : null
+              }
+              footer={lineFilter}
+            />
+            <p className="rounded-xl bg-card/90 px-3 py-1.5 text-xs text-mute shadow-card backdrop-blur lg:bg-card lg:shadow-card" aria-live="polite">
               {toast ?? prompt}
             </p>
           </div>
-        </section>
 
-        <section className="min-w-0 space-y-5 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
-          <div className="rounded-2xl border border-line bg-card p-4 shadow-card">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-[15px] font-semibold">{t(lang, "yourTrip")}</h2>
-              <div className="flex items-center gap-2 text-xs">
+          <section
+            aria-label={t(lang, "compare")}
+            className={`fixed inset-x-0 bottom-0 z-[650] rounded-t-3xl border-t border-line bg-card shadow-card lg:pointer-events-auto lg:static lg:z-auto lg:rounded-3xl lg:border lg:p-3 ${hasSheet ? "" : "hidden lg:block"}`}
+          >
+            <button
+              type="button"
+              aria-expanded={sheet}
+              onClick={() => setSheet((v) => !v)}
+              className="flex h-[4.5rem] w-full flex-col items-center justify-center gap-1 px-4 lg:hidden"
+            >
+              <span aria-hidden className="h-1 w-10 rounded-full bg-line" />
+              {options ? (
+                <span className="flex w-full items-center justify-between">
+                  <span className="text-left text-sm">
+                    <span className="block text-[11px] text-mute">{t(lang, "best")}</span>
+                    {t(lang, bestKey)}
+                  </span>
+                  <span className="num text-2xl font-semibold">
+                    {bestTotal} <span className="text-xs font-normal text-mute">{t(lang, "baht")}</span>
+                  </span>
+                </span>
+              ) : (
+                <span className="text-sm font-medium">{t(lang, "favTitle")}</span>
+              )}
+            </button>
+
+            <div className={`${sheet ? "block" : "hidden"} max-h-[62dvh] space-y-4 overflow-y-auto overscroll-contain px-3 pb-6 lg:block lg:max-h-none lg:space-y-5 lg:overflow-visible lg:px-0 lg:pb-0`}>
+              <div className="flex flex-wrap items-center gap-2 px-1 text-xs">
                 <button
                   type="button"
-                  onClick={swapTrip}
-                  disabled={!done.length}
-                  aria-label={t(lang, "swap")}
-                  title={t(lang, "swap")}
-                  className="flex h-9 items-center gap-1 rounded-lg border border-line px-2.5 font-medium text-ink hover:bg-soft disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+                  onClick={saveFavorite}
+                  disabled={!currentKey || (currentKey !== null && favorites.includes(currentKey)) || favorites.length >= MAX_FAVORITES}
+                  title={favorites.length >= MAX_FAVORITES ? t(lang, "favFull") : undefined}
+                  className="flex h-9 items-center gap-1.5 rounded-xl border border-line bg-card px-3 font-medium hover:bg-soft disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-card"
                 >
-                  <span aria-hidden className="num text-sm leading-none">⇅</span>
-                  {t(lang, "swapShort")}
+                  <span aria-hidden>{currentKey && favorites.includes(currentKey) ? "★" : "☆"}</span>
+                  {currentKey && favorites.includes(currentKey) ? t(lang, "favSaved") : t(lang, "favSave")}
                 </button>
                 <button
                   type="button"
                   onClick={shareLink}
                   disabled={!done.length}
-                  className="h-9 rounded-lg border border-line px-2.5 font-medium text-ink hover:bg-soft disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+                  className="h-9 rounded-xl border border-line bg-card px-3 font-medium hover:bg-soft disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-card"
                 >
                   {t(lang, "share")}
                 </button>
-                <button type="button" onClick={clearAll} className="px-1 text-mute underline decoration-line underline-offset-4 hover:text-ink">
+                <button type="button" onClick={clearAll} className="ml-auto px-1 text-mute underline decoration-line underline-offset-4 hover:text-ink">
                   {t(lang, "clear")}
                 </button>
+                <p role="status" aria-live="polite" className="w-full text-xs text-good empty:hidden">
+                  {shareNote}
+                </p>
               </div>
-              <p role="status" aria-live="polite" className="w-full text-right text-xs text-good empty:hidden">
-                {shareNote}
-              </p>
+
+              <FavoritesPanel
+                lang={lang}
+                favorites={favorites}
+                currentKey={currentKey}
+                onLoad={loadFavorite}
+                onRemove={(k) => updateFavorites(favorites.filter((f) => f !== k))}
+              />
+
+              <div id="compare" className="scroll-mt-4">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
+                  <h2 className="text-[15px] font-semibold">{t(lang, "compare")}</h2>
+                  <div className="flex items-center gap-1.5 text-xs text-mute">
+                    <span>{t(lang, "daysPerMonth")}</span>
+                    <button
+                      type="button"
+                      aria-label={t(lang, "daysLess")}
+                      onClick={() => setDays((d) => Math.max(1, d - 1))}
+                      disabled={days <= 1}
+                      className="num grid h-9 w-9 place-items-center rounded-xl border border-line bg-card text-base text-ink hover:bg-soft disabled:opacity-40"
+                    >
+                      −
+                    </button>
+                    <span className="num w-12 text-center text-sm font-medium text-ink" aria-live="polite">
+                      {days} {t(lang, "days")}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={t(lang, "daysMore")}
+                      onClick={() => setDays((d) => Math.min(31, d + 1))}
+                      disabled={days >= 31}
+                      className="num grid h-9 w-9 place-items-center rounded-xl border border-line bg-card text-base text-ink hover:bg-soft disabled:opacity-40"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+                <ComparePanel lang={lang} options={options} trips={trips} passenger={passenger} days={days} />
+              </div>
+
+              <details className="rounded-3xl border border-line bg-card p-4 text-xs leading-relaxed text-mute">
+                <summary className="cursor-pointer text-[13px] font-semibold text-ink">{t(lang, "notes")}</summary>
+                <ul className="mt-2 list-disc space-y-1.5 pl-4">
+                  <li>{t(lang, "estimateNote")}</li>
+                  <li>{t(lang, "assumption1")}</li>
+                  <li>{t(lang, "assumption2")}</li>
+                  <li>{t(lang, "assumption3")}</li>
+                  <li>{t(lang, "assumption4")}</li>
+                </ul>
+                <p className="mt-2">{t(lang, "checkSource")}</p>
+              </details>
+              <a href="#faq-title" className="block px-1 text-center text-xs text-mute underline underline-offset-4 lg:hidden">
+                {t(lang, "faqLink")} ↓
+              </a>
             </div>
+          </section>
+        </div>
+      </div>
 
-            <FavoritesPanel
-              lang={lang}
-              favorites={favorites}
-              currentKey={currentKey}
-              onSave={saveFavorite}
-              onLoad={loadFavorite}
-              onRemove={(k) => updateFavorites(favorites.filter((f) => f !== k))}
-            />
-
-            <LegList
-              lang={lang}
-              legs={legs}
-              gaps={gaps}
-              active={active}
-              onActivate={activate}
-              onRemove={removeLeg}
-              onGap={(i, m) => setGaps(gaps.map((g, k) => (k === i ? m : g)))}
-              onAddLeg={addLeg}
-            />
-
-            <div className="mt-4 grid grid-cols-2 gap-3 border-t border-line pt-4 text-sm">
-              <fieldset>
-                <legend className="mb-1.5 text-xs text-mute">{t(lang, "passenger")}</legend>
-                <Segmented
-                  value={passenger}
-                  onChange={(v) => setPassenger(v as Passenger)}
-                  items={[
-                    ["adult", t(lang, "adult")],
-                    ["student", t(lang, "student")],
-                    ["senior", t(lang, "senior")],
-                  ]}
-                />
-              </fieldset>
-              <fieldset>
-                <legend className="mb-1.5 text-xs text-mute">{t(lang, "trips")}</legend>
-                <Segmented
-                  value={String(trips)}
-                  onChange={(v) => setTrips(v === "2" ? 2 : 1)}
-                  items={[
-                    ["1", t(lang, "oneWay")],
-                    ["2", t(lang, "roundTrip")],
-                  ]}
-                />
-              </fieldset>
-              <p className="col-span-2 text-xs text-mute">{t(lang, "tripsWhy")}</p>
-              <fieldset className="col-span-2 flex items-center justify-between gap-3">
-                <legend className="sr-only">{t(lang, "daysPerMonth")}</legend>
-                <span className="text-xs text-mute">{t(lang, "daysPerMonth")}</span>
-                <span className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    aria-label={t(lang, "daysLess")}
-                    onClick={() => setDays((d) => Math.max(1, d - 1))}
-                    disabled={days <= 1}
-                    className="num grid h-10 w-10 place-items-center rounded-lg border border-line bg-card text-lg hover:bg-soft disabled:opacity-40"
-                  >
-                    −
-                  </button>
-                  <span className="num w-16 text-center text-[15px] font-medium" aria-live="polite">
-                    {days} {t(lang, "days")}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label={t(lang, "daysMore")}
-                    onClick={() => setDays((d) => Math.min(31, d + 1))}
-                    disabled={days >= 31}
-                    className="num grid h-10 w-10 place-items-center rounded-lg border border-line bg-card text-lg hover:bg-soft disabled:opacity-40"
-                  >
-                    +
-                  </button>
-                </span>
-              </fieldset>
-            </div>
-          </div>
-
-          <div id="compare" className="scroll-mt-4">
-            <h2 className="mb-2 px-1 text-[15px] font-semibold">{t(lang, "compare")}</h2>
-            <ComparePanel lang={lang} options={options} trips={trips} passenger={passenger} days={days} />
-          </div>
-
-          <details className="rounded-2xl border border-line bg-card p-4 text-xs leading-relaxed text-mute">
-            <summary className="cursor-pointer text-[13px] font-semibold text-ink">{t(lang, "notes")}</summary>
-            <ul className="mt-2 list-disc space-y-1.5 pl-4">
-              <li>{t(lang, "estimateNote")}</li>
-              <li>{t(lang, "assumption1")}</li>
-              <li>{t(lang, "assumption2")}</li>
-              <li>{t(lang, "assumption3")}</li>
-              <li>{t(lang, "assumption4")}</li>
-            </ul>
-            <p className="mt-2">{t(lang, "checkSource")}</p>
-          </details>
-        </section>
-      </main>
-
-      {options && (
-        <a
-          href="#compare"
-          className="fixed inset-x-3 bottom-3 z-30 flex items-center justify-between rounded-2xl bg-ink px-4 py-3 text-page shadow-card lg:hidden"
-        >
-          <span className="text-sm">
-            <span className="block text-[11px] opacity-70">{t(lang, "best")}</span>
-            {t(lang, bestKey)}
-          </span>
-          <span className="num text-2xl font-semibold">
-            {bestTotal} <span className="text-xs font-normal opacity-70">{t(lang, "baht")}</span>
-          </span>
-        </a>
-      )}
-    </div>
-  );
-}
-
-function Chip({
-  on,
-  onClick,
-  color,
-  children,
-}: {
-  on: boolean;
-  onClick: () => void;
-  color?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={on}
-      className={`flex h-9 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium transition-colors ${
-        on ? "border-ink bg-ink text-page" : "border-line bg-card text-ink hover:bg-soft"
-      }`}
-    >
-      {color && <span aria-hidden className="h-2.5 w-2.5 rounded-full" style={{ background: color }} />}
-      {children}
-    </button>
-  );
-}
-
-function Segmented({
-  value,
-  onChange,
-  items,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  items: [string, string][];
-}) {
-  return (
-    <div className="flex rounded-xl bg-page p-1">
-      {items.map(([v, label]) => (
-        <button
-          key={v}
-          type="button"
-          aria-pressed={value === v}
-          onClick={() => onChange(v)}
-          className={`min-h-[40px] flex-1 rounded-lg px-2 text-[13px] font-medium ${
-            value === v ? "bg-card text-accent shadow-sm" : "text-mute"
-          }`}
-        >
-          {label}
-        </button>
-      ))}
+      {/* The map takes the wheel, so the FAQ below is reached with this link. */}
+      <a
+        href="#faq-title"
+        className="absolute bottom-3 left-1/2 z-[700] hidden -translate-x-1/2 rounded-full border border-line bg-card/95 px-3 py-1 text-xs text-mute shadow-card backdrop-blur hover:text-ink lg:block"
+      >
+        {t(lang, "faqLink")} ↓
+      </a>
     </div>
   );
 }
