@@ -10,7 +10,8 @@ import { distanceKm, nearestStation } from "@/lib/geo";
 import { t } from "@/lib/i18n";
 import { MAX_BOUNDS, MIN_ZOOM, THAILAND_BOUNDS } from "@/lib/mapConfig";
 import { blankStyle, loadBaseStyle, themedStyle } from "@/lib/mapStyle";
-import { lineById, stationById } from "@/lib/route";
+import { LINES } from "@/data/lines";
+import { familyOf, lineById, stationById } from "@/lib/route";
 import { tripMarks, type LegDraft } from "@/lib/tripMarks";
 import type { Lang } from "@/lib/types";
 
@@ -75,6 +76,16 @@ function padding(el: HTMLElement) {
 
 const notHidden = (hidden: string[]) => ["!", ["in", ["get", "lineId"], ["literal", hidden]]];
 
+// Interchange stations of different lines that sit on top of each other (e.g. Tao Poon): draw one dot
+// and one label, but keep every station tappable through an invisible layer.
+const STACKED = new Set<string>(
+  INTERCHANGES.flatMap((h) => {
+    const [first, ...rest] = h.stationIds.filter((id) => COORDS[id]);
+    return rest.filter((id) => distanceKm(COORDS[first], COORDS[id]) < 0.06);
+  }),
+);
+const notStacked = ["!", ["in", ["get", "id"], ["literal", [...STACKED]]]];
+
 /**
  * The map. Stations, lines and labels are GPU layers in one WebGL canvas (no DOM node per station),
  * and only change through setData / setFilter. The only DOM markers are the A/B badges.
@@ -102,6 +113,7 @@ export default function GeoMap({ lang, legs, active, hiddenLines, flyTo, onPick 
     const { marks: mk, hidden } = latest.current;
     const hiddenArr = [...hidden];
     const visible = notHidden(hiddenArr);
+    const drawn = ["all", visible, notStacked];
     (m.getSource("trip") as GeoJSONSource).setData({
       type: "FeatureCollection",
       features: mk.paths.map((p) => ({
@@ -110,8 +122,31 @@ export default function GeoMap({ lang, legs, active, hiddenLines, flyTo, onPick 
         geometry: { type: "LineString", coordinates: p.stations.map(ll) },
       })),
     });
-    for (const id of ["lines-casing", "lines", "stations", "station-labels"]) m.setFilter(id, visible as never);
+    for (const id of ["lines-casing", "lines"]) m.setFilter(id, visible as never);
+    for (const id of ["stations", "station-labels"]) m.setFilter(id, drawn as never);
+    m.setFilter("stations-hit", visible as never);
     const on = [...new Set([...mk.pathSets.keys(), ...mk.markers.keys()])];
+    // once a trip is picked, the other lines fade back so the chosen line stands out
+    const tripIds = [...new Set([...mk.pathSets.keys(), ...mk.markers.keys()])];
+    const fams = new Set(tripIds.map((id) => familyOf(id)));
+    const lit = LINES.filter((l) => fams.has(l.family)).map((l) => l.id);
+    // lines you can change to at an interchange on the trip's line stay visible, a little softer
+    const near = new Set<string>();
+    for (const h of INTERCHANGES) {
+      const hf = h.stationIds.map((id) => familyOf(id));
+      if (hf.some((f) => fams.has(f))) hf.forEach((f) => !fams.has(f) && near.add(f));
+    }
+    const link = LINES.filter((l) => near.has(l.family)).map((l) => l.id);
+    const fade = (on: number, mid: number, off: number) =>
+      (lit.length
+        ? ["case", ["in", ["get", "lineId"], ["literal", lit]], on, ["in", ["get", "lineId"], ["literal", link]], mid, off]
+        : on) as never;
+    m.setPaintProperty("lines", "line-opacity", fade(1, 0.75, 0.2));
+    m.setPaintProperty("lines-casing", "line-opacity", fade(0.95, 0.7, 0.15));
+    m.setPaintProperty("stations", "circle-opacity", fade(1, 0.85, 0.25));
+    m.setPaintProperty("stations", "circle-stroke-opacity", fade(1, 0.85, 0.25));
+    m.setPaintProperty("station-labels", "text-opacity", fade(1, 0.85, 0.25));
+    m.setPaintProperty("station-labels", "text-halo-width", 2);
     m.setFilter("stations-on", ["all", visible, ["in", ["get", "id"], ["literal", on]]] as never);
   };
 
@@ -157,6 +192,12 @@ export default function GeoMap({ lang, legs, active, hiddenLines, flyTo, onPick 
         "circle-stroke-color": ["get", "color"] as never,
         "circle-stroke-width": width([8, 1.5, 12, 2.5, 15, 3.5]),
       },
+    });
+    m.addLayer({
+      id: "stations-hit",
+      type: "circle",
+      source: "stations",
+      paint: { "circle-radius": 8, "circle-opacity": 0 },
     });
     m.addLayer({
       id: "stations-on",
@@ -226,8 +267,8 @@ export default function GeoMap({ lang, legs, active, hiddenLines, flyTo, onPick 
     // tap a station: pick the closest one within a finger's width
     const hit = (point: { x: number; y: number }) => {
       const r = window.matchMedia("(pointer: coarse)").matches ? 24 : 10;
-      const fs = m.getLayer("stations")
-        ? m.queryRenderedFeatures([[point.x - r, point.y - r], [point.x + r, point.y + r]], { layers: ["stations"] })
+      const fs = m.getLayer("stations-hit")
+        ? m.queryRenderedFeatures([[point.x - r, point.y - r], [point.x + r, point.y + r]], { layers: ["stations-hit"] })
         : [];
       let best: { id: string; d: number } | null = null;
       for (const f of fs) {

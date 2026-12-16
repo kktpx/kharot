@@ -414,6 +414,7 @@ export default function Calculator() {
               collapsed={collapsed}
               onExpand={() => setEditing(true)}
               extraLegs={legs.length - 1}
+              onClear={clearAll}
             />
             <p className={`${collapsed && !toast ? "hidden lg:block " : ""}rounded-xl bg-card/90 px-3 py-1.5 text-[13px] text-mute lg:text-xs shadow-card backdrop-blur lg:bg-card lg:shadow-card`} aria-live="polite">
               {toast ?? prompt}
@@ -465,9 +466,6 @@ export default function Calculator() {
                   className="h-11 rounded-xl border border-line bg-card px-3 font-medium lg:h-9 hover:bg-soft disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-card"
                 >
                   {t(lang, "share")}
-                </button>
-                <button type="button" onClick={clearAll} className="ml-auto h-11 px-2 text-mute underline lg:h-auto lg:px-1 decoration-line underline-offset-4 hover:text-ink">
-                  {t(lang, "clear")}
                 </button>
                 <p role="status" aria-live="polite" className="w-full text-xs text-good empty:hidden">
                   {shareNote}
