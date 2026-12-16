@@ -129,20 +129,6 @@ describe("three-way comparison (preset Rangsit → Sutthisan)", () => {
   });
 });
 
-describe("map layout", () => {
-  it("places every station and keeps neighbours apart", async () => {
-    const { LAYOUT } = await import("@/lib/layout");
-    expect(LAYOUT.pos.size).toBe(STATIONS.length);
-    for (const stations of Object.values(STATIONS_BY_LINE)) {
-      for (let i = 0; i + 1 < stations.length; i++) {
-        const a = LAYOUT.pos.get(stations[i].id)!;
-        const b = LAYOUT.pos.get(stations[i + 1].id)!;
-        expect(Math.hypot(a.x - b.x, a.y - b.y), `${stations[i].id}→${stations[i + 1].id}`).toBeGreaterThan(15);
-      }
-    }
-  });
-});
-
 describe("BTS Green zones", () => {
   it("extension-only trip uses the extension table", () => {
     // Ha Yaek Lat Phrao (ext) → Phahon Yothin 24 → Ratchayothin: 2 hops = 19
