@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { t } from "@/lib/i18n";
-import { familyById, familyOf, findPath } from "@/lib/route";
+import { familyById, familyOf, findPath, stationById } from "@/lib/route";
 import type { Lang, Passenger } from "@/lib/types";
 import type { LegDraft } from "@/lib/tripMarks";
 import PillSelect from "./PillSelect";
@@ -28,6 +28,11 @@ interface Props {
   legs?: ReactNode;
   /** the line filter, last in the card */
   footer?: ReactNode;
+  /** phones: show a one-line summary instead of the whole form */
+  collapsed?: boolean;
+  onExpand?: () => void;
+  /** extra legs after the first, for the summary */
+  extraLegs?: number;
 }
 
 const PersonIcon = (
@@ -49,6 +54,22 @@ export default function TripForm(p: Props) {
 
   return (
     <div className="rounded-3xl border border-line bg-card/95 p-3 shadow-card backdrop-blur lg:bg-card lg:backdrop-blur-none">
+      {p.collapsed && (
+        <button
+          type="button"
+          onClick={p.onExpand}
+          className="flex min-h-12 w-full items-center gap-2 text-left lg:hidden"
+          aria-label={t(lang, "editTrip")}
+        >
+          <span aria-hidden className="h-3 w-3 shrink-0 rounded-full" style={{ background: fam?.color }} />
+          <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">
+            {leg.from ? stationById.get(leg.from)?.name[lang] : ""} → {leg.to ? stationById.get(leg.to)?.name[lang] : ""}
+            {p.extraLegs ? <span className="num ml-1 text-[13px] font-normal text-mute">+{p.extraLegs}</span> : null}
+          </span>
+          <span className="shrink-0 rounded-full bg-soft px-3 py-1.5 text-[13px] font-medium text-accent">{t(lang, "editTrip")}</span>
+        </button>
+      )}
+      <div className={p.collapsed ? "hidden lg:block" : ""}>
       <div className="mb-3 grid grid-cols-2 gap-2.5">
         <PillSelect
           label={t(lang, "passenger")}
@@ -140,6 +161,7 @@ export default function TripForm(p: Props) {
         {p.canCalculate ? t(lang, "calculate") : t(lang, "calculateWait")}
       </button>
       {p.footer}
+      </div>
     </div>
   );
 }

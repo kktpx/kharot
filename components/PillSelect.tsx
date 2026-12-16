@@ -23,7 +23,7 @@ export default function PillSelect({
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-full w-full cursor-pointer appearance-none bg-transparent text-[15px] font-medium outline-none"
+        className="h-full w-full cursor-pointer appearance-none bg-transparent text-base font-medium outline-none"
       >
         {items.map(([v, l]) => (
           <option key={v} value={v}>

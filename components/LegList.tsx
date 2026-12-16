@@ -43,7 +43,7 @@ export default function LegList({ lang, legs, gaps, active, onActivate, onRemove
             <li key={i}>
               {i > 0 && (
                 <div className="ml-[15px] flex items-center gap-3 border-l-2 border-dashed border-line py-2 pl-6">
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-mute">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] lg:text-xs text-mute">
                     <span className="font-medium text-ink">{t(lang, "transfer")}</span>
                     {hub && (
                       <span>
@@ -55,7 +55,7 @@ export default function LegList({ lang, legs, gaps, active, onActivate, onRemove
                       <button
                         type="button"
                         aria-label="−5 min"
-                        className="num grid h-8 w-8 place-items-center rounded-lg border border-line bg-card text-base text-ink hover:bg-soft"
+                        className="num grid h-11 w-11 place-items-center rounded-lg lg:h-8 lg:w-8 border border-line bg-card text-base text-ink hover:bg-soft"
                         onClick={() => onGap(i - 1, Math.max(0, gap - 5))}
                       >
                         −
@@ -66,7 +66,7 @@ export default function LegList({ lang, legs, gaps, active, onActivate, onRemove
                       <button
                         type="button"
                         aria-label="+5 min"
-                        className="num grid h-8 w-8 place-items-center rounded-lg border border-line bg-card text-base text-ink hover:bg-soft"
+                        className="num grid h-11 w-11 place-items-center rounded-lg lg:h-8 lg:w-8 border border-line bg-card text-base text-ink hover:bg-soft"
                         onClick={() => onGap(i - 1, Math.min(120, gap + 5))}
                       >
                         +
@@ -92,7 +92,7 @@ export default function LegList({ lang, legs, gaps, active, onActivate, onRemove
                   }`}
                 >
                   <button type="button" onClick={() => onActivate(i)} aria-current={isActive} className="flex-1 px-3 py-2.5 text-left">
-                    <span className="flex flex-wrap items-center gap-x-2 text-xs text-mute">
+                    <span className="flex flex-wrap items-center gap-x-2 text-[13px] lg:text-xs text-mute">
                       {fam && (
                         <span className="font-medium" style={{ color: fam.color }}>
                           {fam.name[lang]}
@@ -114,7 +114,7 @@ export default function LegList({ lang, legs, gaps, active, onActivate, onRemove
                       </span>
                     </span>
                     {isActive && i > 0 && !leg.to && (
-                      <span className="mt-1 block text-xs text-mute">{t(lang, "lockedFrom")}</span>
+                      <span className="mt-1 block text-[13px] lg:text-xs text-mute">{t(lang, "lockedFrom")}</span>
                     )}
                   </button>
                   {i > 0 && (
@@ -136,9 +136,9 @@ export default function LegList({ lang, legs, gaps, active, onActivate, onRemove
 
       <div className={`mt-3 ${legs.length > startAt ? "pl-11" : ""}`}>
         {!last?.to ? (
-          <p className="text-xs text-mute">{t(lang, "needDest")}</p>
+          <p className="text-[13px] lg:text-xs text-mute">{t(lang, "needDest")}</p>
         ) : conns.length === 0 ? (
-          compact ? null : <p className="text-xs text-mute">{t(lang, "noConnection")}</p>
+          compact ? null : <p className="text-[13px] lg:text-xs text-mute">{t(lang, "noConnection")}</p>
         ) : (
           <div className="flex flex-wrap gap-2">
             {conns.map((c) => (
@@ -154,7 +154,7 @@ export default function LegList({ lang, legs, gaps, active, onActivate, onRemove
                   {lang === "en" ? " " : ""}
                   {familyById.get(c.family)!.name[lang]}
                 </span>
-                <span className="text-xs font-normal text-mute">
+                <span className="text-[13px] lg:text-xs font-normal text-mute">
                   {t(lang, "atHub")} {stationById.get(c.stationId)!.name[lang]}
                 </span>
               </button>

@@ -20,19 +20,19 @@ export default function FavoritesPanel({ lang, favorites, currentKey, onLoad, on
 
   return (
     <div>
-      <h3 className="mb-2 px-1 text-xs font-medium text-mute">{t(lang, "favTitle")}</h3>
+      <h3 className="mb-2 px-1 text-[13px] lg:text-xs font-medium text-mute">{t(lang, "favTitle")}</h3>
       <ul className="flex flex-wrap gap-2">
         {items.map(({ key, info }) => (
           <li key={key} className={`flex items-center rounded-full border ${key === currentKey ? "border-accent bg-soft" : "border-line bg-card"}`}>
             <button type="button" onClick={() => onLoad(key)} className="min-h-[40px] max-w-[220px] truncate pl-4 pr-2 text-[13px] font-medium">
               {info!.label}
-              {info!.trip.legs.length > 1 && <span className="num ml-1.5 text-[11px] font-normal text-mute">×{info!.trip.legs.length}</span>}
+              {info!.trip.legs.length > 1 && <span className="num ml-1.5 text-xs lg:text-[11px] font-normal text-mute">×{info!.trip.legs.length}</span>}
             </button>
             <button
               type="button"
               onClick={() => onRemove(key)}
               aria-label={`${t(lang, "favRemove")}: ${info!.label}`}
-              className="grid h-10 w-9 place-items-center text-xs text-mute hover:text-ink"
+              className="grid h-11 w-11 place-items-center lg:h-10 lg:w-9 text-[13px] lg:text-xs text-mute hover:text-ink"
             >
               ✕
             </button>

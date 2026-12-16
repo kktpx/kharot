@@ -32,6 +32,8 @@ export default function Calculator() {
   const [passenger, setPassenger] = useState<Passenger>("adult");
   const [trips, setTrips] = useState<1 | 2>(1);
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set()); // line ids switched off by the chips
+  const [editing, setEditing] = useState(false); // phones: the full form is open instead of the one-line summary
+  const [layersOpen, setLayersOpen] = useState(false); // phones: the line filter panel
   const [sheet, setSheet] = useState(false); // phones: is the results sheet pulled up
   const [fly, setFly] = useState<{ ids: string[]; n: number } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -153,6 +155,11 @@ export default function Calculator() {
     }
     return out;
   }, [legs]);
+  // phones: once a trip is complete the form folds into a summary line, so the map stays visible
+  useEffect(() => {
+    if (done.length) setEditing(false);
+  }, [done]);
+  const collapsed = done.length > 0 && !editing;
   const doneGaps = useMemo(() => done.slice(1).map((_, i) => gaps[i] ?? POLICIES.defaultTransferMin), [done, gaps]);
 
   const options = useMemo(
@@ -242,8 +249,41 @@ export default function Calculator() {
   }));
   const [filterOpen, setFilterOpen] = useState(false);
   const shownLines = LINES.length - hidden.size;
+  const filterBody = (
+    <div className="space-y-2.5 pb-1">
+      <button
+        type="button"
+        onClick={() => setHidden(hidden.size === 0 ? new Set(LINES.map((l) => l.id)) : new Set())}
+        className="h-9 text-[13px] font-medium text-accent lg:h-auto lg:text-xs"
+      >
+        {hidden.size === 0 ? t(lang, "mapHideAll") : t(lang, "mapShowAll")}
+      </button>
+      {groups.map((g) => (
+        <div key={g.key}>
+          <p className="num mb-1 text-xs font-semibold text-mute lg:text-[11px]">{g.key}</p>
+          <div className="flex flex-wrap gap-1.5">
+            {g.lines.map((l) => {
+              const off = hidden.has(l.id);
+              return (
+                <button
+                  key={l.id}
+                  type="button"
+                  aria-pressed={!off}
+                  onClick={() => toggleLine(l.id)}
+                  className={`flex h-11 items-center gap-1.5 rounded-full border border-line px-3 text-[14px] font-medium hover:bg-soft lg:h-9 lg:text-[13px] ${off ? "bg-transparent text-mute line-through opacity-70" : "bg-card"}`}
+                >
+                  <span aria-hidden className="h-2.5 w-2.5 rounded-full" style={{ background: off ? "transparent" : l.color, boxShadow: `inset 0 0 0 2px ${l.color}` }} />
+                  {l.name[lang]}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
   const lineFilter = (
-    <div className="mt-3 border-t border-line pt-2">
+    <div className="mt-3 hidden border-t border-line pt-2 lg:block">
       <button
         type="button"
         aria-expanded={filterOpen}
@@ -265,39 +305,7 @@ export default function Calculator() {
           ▾
         </span>
       </button>
-      {filterOpen && (
-        <div className="mt-1 space-y-2.5 pb-1">
-          <button
-            type="button"
-            onClick={() => setHidden(hidden.size === 0 ? new Set(LINES.map((l) => l.id)) : new Set())}
-            className="text-xs font-medium text-accent"
-          >
-            {hidden.size === 0 ? t(lang, "mapHideAll") : t(lang, "mapShowAll")}
-          </button>
-          {groups.map((g) => (
-            <div key={g.key}>
-              <p className="num mb-1 text-[11px] font-semibold text-mute">{g.key}</p>
-              <div className="flex flex-wrap gap-1.5">
-                {g.lines.map((l) => {
-                  const off = hidden.has(l.id);
-                  return (
-                    <button
-                      key={l.id}
-                      type="button"
-                      aria-pressed={!off}
-                      onClick={() => toggleLine(l.id)}
-                      className={`flex h-9 items-center gap-1.5 rounded-full border border-line px-3 text-[13px] font-medium hover:bg-soft ${off ? "bg-transparent text-mute line-through opacity-70" : "bg-card"}`}
-                    >
-                      <span aria-hidden className="h-2.5 w-2.5 rounded-full" style={{ background: off ? "transparent" : l.color, boxShadow: `inset 0 0 0 2px ${l.color}` }} />
-                      {l.name[lang]}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+      {filterOpen && <div className="mt-1">{filterBody}</div>}
     </div>
   );
 
@@ -327,12 +335,42 @@ export default function Calculator() {
       >
         <GeoMap lang={lang} legs={legs} active={active} hiddenLines={hidden} flyTo={fly} onPick={pick} />
 
+        {/* phones: the line filter lives behind a layers button next to the zoom controls */}
+        <button
+          type="button"
+          aria-label={t(lang, "mapLines")}
+          aria-expanded={layersOpen}
+          onClick={() => setLayersOpen((v) => !v)}
+          style={{ bottom: "calc(11.5rem + var(--sheet-h, 0px))" }}
+          className="absolute right-3 z-[500] grid h-11 w-11 place-items-center rounded-full border border-line bg-card shadow-card hover:bg-soft lg:hidden"
+        >
+          <svg aria-hidden width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round">
+            <path d="m10 3 7 3.5-7 3.5-7-3.5ZM3 10l7 3.5 7-3.5M3 13.5 10 17l7-3.5" />
+          </svg>
+        </button>
+        {layersOpen && (
+          <div
+            role="dialog"
+            aria-label={t(lang, "mapLines")}
+            style={{ bottom: "calc(11.5rem + var(--sheet-h, 0px))" }}
+            className="absolute inset-x-3 z-[620] max-h-[55dvh] overflow-y-auto rounded-2xl border border-line bg-card p-3 pr-16 shadow-card lg:hidden"
+          >
+            <div className="mb-1 flex items-center justify-between">
+              <span className="text-[15px] font-semibold">{t(lang, "mapLines")}</span>
+              <button type="button" aria-label={t(lang, "close")} onClick={() => setLayersOpen(false)} className="grid h-11 w-11 place-items-center text-xl text-mute">
+                ×
+              </button>
+            </div>
+            {filterBody}
+          </div>
+        )}
+
         {/* Google-Maps style: on desktop the form and the results float on the left, the line chips run along the top and the toggles sit top right;
             on phones the form and chips float on top and the results are a bottom sheet. */}
         <div className="absolute right-4 top-4 z-[600] hidden rounded-2xl border border-line bg-card p-1 shadow-card lg:block">{toggles}</div>
 
         <div className="contents lg:no-scrollbar lg:pointer-events-none lg:absolute lg:bottom-4 lg:left-4 lg:top-4 lg:z-[600] lg:flex lg:w-[440px] lg:flex-col lg:gap-3 lg:overflow-y-auto lg:overscroll-contain">
-          <div className="no-scrollbar absolute inset-x-3 top-3 z-[600] max-h-[calc(100dvh-6rem)] space-y-2 overflow-y-auto lg:pointer-events-auto lg:static lg:inset-auto lg:max-h-none lg:overflow-visible">
+          <div id="topstack" className="no-scrollbar absolute inset-x-3 top-3 z-[600] max-h-[calc(100dvh-6rem)] space-y-2 overflow-y-auto lg:pointer-events-auto lg:static lg:inset-auto lg:max-h-none lg:overflow-visible">
             <div className="flex items-center justify-between gap-2 rounded-2xl border border-line bg-card/95 py-1.5 pl-2.5 pr-1.5 shadow-card backdrop-blur lg:justify-start lg:rounded-full lg:py-2 lg:pr-4">
               <div className="flex min-w-0 items-center gap-2.5">
                 <Logo size={30} />
@@ -373,8 +411,11 @@ export default function Calculator() {
                 ) : null
               }
               footer={lineFilter}
+              collapsed={collapsed}
+              onExpand={() => setEditing(true)}
+              extraLegs={legs.length - 1}
             />
-            <p className="rounded-xl bg-card/90 px-3 py-1.5 text-xs text-mute shadow-card backdrop-blur lg:bg-card lg:shadow-card" aria-live="polite">
+            <p className={`${collapsed && !toast ? "hidden lg:block " : ""}rounded-xl bg-card/90 px-3 py-1.5 text-[13px] text-mute lg:text-xs shadow-card backdrop-blur lg:bg-card lg:shadow-card`} aria-live="polite">
               {toast ?? prompt}
             </p>
           </div>
@@ -387,16 +428,16 @@ export default function Calculator() {
               type="button"
               aria-expanded={sheet}
               onClick={() => setSheet((v) => !v)}
-              className="flex h-[4.5rem] w-full flex-col items-center justify-center gap-1 px-4 lg:hidden"
+              className="flex h-[4.5rem] w-full flex-col items-center justify-center gap-1 px-4 pb-[env(safe-area-inset-bottom)] lg:hidden"
             >
               <span aria-hidden className="h-1 w-10 rounded-full bg-line" />
               {options ? (
                 <span className="flex w-full items-center justify-between">
                   <span className="text-left text-sm">
-                    <span className="block text-[11px] text-mute">{t(lang, "best")}</span>
+                    <span className="block text-xs text-mute">{t(lang, "best")}</span>
                     {t(lang, bestKey)}
                   </span>
-                  <span className="num text-2xl font-semibold">
+                  <span className="num text-3xl font-semibold">
                     {bestTotal} <span className="text-xs font-normal text-mute">{t(lang, "baht")}</span>
                   </span>
                 </span>
@@ -405,14 +446,14 @@ export default function Calculator() {
               )}
             </button>
 
-            <div className={`${sheet ? "block" : "hidden"} max-h-[62dvh] space-y-4 overflow-y-auto overscroll-contain px-3 pb-6 lg:block lg:max-h-none lg:space-y-5 lg:overflow-visible lg:px-0 lg:pb-0`}>
-              <div className="flex flex-wrap items-center gap-2 px-1 text-xs">
+            <div className={`${sheet ? "flex" : "hidden"} max-h-[80dvh] flex-col gap-4 overflow-y-auto overscroll-contain px-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] lg:block lg:max-h-none lg:space-y-5 lg:overflow-visible lg:px-0 lg:pb-0`}>
+              <div className="order-2 flex flex-wrap items-center gap-2 px-1 text-[13px] lg:order-none lg:text-xs">
                 <button
                   type="button"
                   onClick={saveFavorite}
                   disabled={!currentKey || (currentKey !== null && favorites.includes(currentKey)) || favorites.length >= MAX_FAVORITES}
                   title={favorites.length >= MAX_FAVORITES ? t(lang, "favFull") : undefined}
-                  className="flex h-9 items-center gap-1.5 rounded-xl border border-line bg-card px-3 font-medium hover:bg-soft disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-card"
+                  className="flex h-11 items-center gap-1.5 rounded-xl border lg:h-9 border-line bg-card px-3 font-medium hover:bg-soft disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-card"
                 >
                   <span aria-hidden>{currentKey && favorites.includes(currentKey) ? "★" : "☆"}</span>
                   {currentKey && favorites.includes(currentKey) ? t(lang, "favSaved") : t(lang, "favSave")}
@@ -421,11 +462,11 @@ export default function Calculator() {
                   type="button"
                   onClick={shareLink}
                   disabled={!done.length}
-                  className="h-9 rounded-xl border border-line bg-card px-3 font-medium hover:bg-soft disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-card"
+                  className="h-11 rounded-xl border border-line bg-card px-3 font-medium lg:h-9 hover:bg-soft disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-card"
                 >
                   {t(lang, "share")}
                 </button>
-                <button type="button" onClick={clearAll} className="ml-auto px-1 text-mute underline decoration-line underline-offset-4 hover:text-ink">
+                <button type="button" onClick={clearAll} className="ml-auto h-11 px-2 text-mute underline lg:h-auto lg:px-1 decoration-line underline-offset-4 hover:text-ink">
                   {t(lang, "clear")}
                 </button>
                 <p role="status" aria-live="polite" className="w-full text-xs text-good empty:hidden">
@@ -433,15 +474,15 @@ export default function Calculator() {
                 </p>
               </div>
 
-              <FavoritesPanel
+              <div className="order-3 lg:order-none"><FavoritesPanel
                 lang={lang}
                 favorites={favorites}
                 currentKey={currentKey}
                 onLoad={loadFavorite}
                 onRemove={(k) => updateFavorites(favorites.filter((f) => f !== k))}
-              />
+              /></div>
 
-              <div id="compare" className="scroll-mt-4">
+              <div id="compare" className="order-1 scroll-mt-4 lg:order-none">
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
                   <h2 className="text-[15px] font-semibold">{t(lang, "compare")}</h2>
                   <div className="flex items-center gap-1.5 text-xs text-mute">
@@ -451,7 +492,7 @@ export default function Calculator() {
                       aria-label={t(lang, "daysLess")}
                       onClick={() => setDays((d) => Math.max(1, d - 1))}
                       disabled={days <= 1}
-                      className="num grid h-9 w-9 place-items-center rounded-xl border border-line bg-card text-base text-ink hover:bg-soft disabled:opacity-40"
+                      className="num grid h-11 w-11 place-items-center rounded-xl border lg:h-9 lg:w-9 border-line bg-card text-base text-ink hover:bg-soft disabled:opacity-40"
                     >
                       −
                     </button>
@@ -463,7 +504,7 @@ export default function Calculator() {
                       aria-label={t(lang, "daysMore")}
                       onClick={() => setDays((d) => Math.min(31, d + 1))}
                       disabled={days >= 31}
-                      className="num grid h-9 w-9 place-items-center rounded-xl border border-line bg-card text-base text-ink hover:bg-soft disabled:opacity-40"
+                      className="num grid h-11 w-11 place-items-center rounded-xl border lg:h-9 lg:w-9 border-line bg-card text-base text-ink hover:bg-soft disabled:opacity-40"
                     >
                       +
                     </button>
@@ -472,7 +513,7 @@ export default function Calculator() {
                 <ComparePanel lang={lang} options={options} trips={trips} passenger={passenger} days={days} />
               </div>
 
-              <details className="rounded-3xl border border-line bg-card p-4 text-xs leading-relaxed text-mute">
+              <details className="order-4 rounded-3xl border border-line bg-card p-4 text-xs leading-relaxed text-mute">
                 <summary className="cursor-pointer text-[13px] font-semibold text-ink">{t(lang, "notes")}</summary>
                 <ul className="mt-2 list-disc space-y-1.5 pl-4">
                   <li>{t(lang, "estimateNote")}</li>
@@ -483,7 +524,7 @@ export default function Calculator() {
                 </ul>
                 <p className="mt-2">{t(lang, "checkSource")}</p>
               </details>
-              <a href="#faq-title" className="block px-1 text-center text-xs text-mute underline underline-offset-4 lg:hidden">
+              <a href="#faq-title" className="order-5 block px-1 py-2 text-center text-[13px] text-mute underline underline-offset-4 lg:hidden">
                 {t(lang, "faqLink")} ↓
               </a>
             </div>
