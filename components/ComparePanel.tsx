@@ -50,7 +50,7 @@ export default function ComparePanel({
   return (
     <div>
       {passenger !== "adult" && (someNoConcession || cards.size > 0) && (
-        <div className="mb-3 space-y-1 rounded-xl border border-warn-line bg-warn-bg px-3 py-2 text-xs leading-relaxed text-warn-ink">
+        <div className="mb-3 space-y-1 rounded-xl border border-warn-line bg-warn-bg px-3 py-2 text-[13px] lg:text-xs leading-relaxed text-warn-ink">
           {[...cards].map((c) => (
             <p key={c}>{t(lang, "concessionCard", { card: c })}</p>
           ))}
@@ -73,17 +73,17 @@ export default function ComparePanel({
                   <h3 className="flex flex-wrap items-center gap-2 text-[15px] font-semibold">
                     {t(lang, META[o.id].name)}
                     {isBest && (
-                      <span className="rounded-full bg-goodsoft px-2 py-0.5 text-[11px] font-semibold text-good">
+                      <span className="rounded-full bg-goodsoft px-2 py-0.5 text-xs lg:text-[11px] font-semibold text-good">
                         {t(lang, "best")}
                       </span>
                     )}
                   </h3>
-                  <p className="mt-0.5 text-xs leading-snug text-mute">{t(lang, META[o.id].note)}</p>
+                  <p className="mt-0.5 text-[13px] lg:text-xs leading-snug text-mute">{t(lang, META[o.id].note)}</p>
                 </div>
                 <div className="shrink-0 text-right">
                   <div className="num text-3xl font-semibold leading-none tracking-tight">{o.total}</div>
-                  <div className="mt-1 text-xs text-mute">{t(lang, "baht")}</div>
-                  <div className="num mt-1.5 text-xs font-medium text-ink">
+                  <div className="mt-1 text-[13px] lg:text-xs text-mute">{t(lang, "baht")}</div>
+                  <div className="num mt-1.5 text-[13px] lg:text-xs font-medium text-ink">
                     ≈ {monthly(o.total, days).toLocaleString("en-US")} <span className="font-normal text-mute">{t(lang, "perMonth")}</span>
                   </div>
                 </div>
@@ -119,19 +119,19 @@ export default function ComparePanel({
               </dl>
 
               {o.id === "day40" && o.cap && (
-                <p className="mt-2 rounded-lg bg-page px-3 py-2 text-xs leading-relaxed text-mute">
+                <p className="mt-2 rounded-lg bg-page px-3 py-2 text-[13px] lg:text-xs leading-relaxed text-mute">
                   {t(lang, "dayCapExplain", { limit: o.cap.limit })}
                 </p>
               )}
               {passenger !== "adult" && o.id === "day40" && (
-                <p className="mt-2 text-xs text-mute">{passenger === "student" ? t(lang, "capStudentNote") : t(lang, "capUnconfirmed")}</p>
+                <p className="mt-2 text-[13px] lg:text-xs text-mute">{passenger === "student" ? t(lang, "capStudentNote") : t(lang, "capUnconfirmed")}</p>
               )}
-              {passenger !== "adult" && o.id === "joint45" && <p className="mt-2 text-xs text-mute">{t(lang, "jointRiderNote")}</p>}
+              {passenger !== "adult" && o.id === "joint45" && <p className="mt-2 text-[13px] lg:text-xs text-mute">{t(lang, "jointRiderNote")}</p>}
               {(o.id === "joint45" || o.id === "day40") && (
-                <p className="mt-2 rounded-lg bg-soft px-3 py-2 text-xs leading-relaxed text-accent">{t(lang, "needCard")}</p>
+                <p className="mt-2 rounded-lg bg-soft px-3 py-2 text-[13px] lg:text-xs leading-relaxed text-accent">{t(lang, "needCard")}</p>
               )}
               {o.id === "joint45" && (
-                <div className="mt-2 rounded-lg border border-line px-3 py-2 text-xs leading-relaxed">
+                <div className="mt-2 rounded-lg border border-line px-3 py-2 text-[13px] lg:text-xs leading-relaxed">
                   <p className="mb-1 font-semibold text-ink">{t(lang, "payHowTitle")}</p>
                   {saved > 0 ? (
                     t(lang, "payHowSteps", { charged: regularTotal, refund: saved, total: o.total })
@@ -144,11 +144,11 @@ export default function ComparePanel({
                   ) : (
                     <p className="num text-mute">{t(lang, "payHowNoRefund", { total: o.total })}</p>
                   )}
-                  <p className="mt-1 text-[11px] text-mute/80">{t(lang, "payHowSource")}</p>
+                  <p className="mt-1 text-xs lg:text-[11px] text-mute/80">{t(lang, "payHowSource")}</p>
                 </div>
               )}
               {o.id === "joint45" && o.groups && (
-                <div className="mt-2 space-y-1 rounded-lg bg-page px-3 py-2 text-xs leading-relaxed text-mute">
+                <div className="mt-2 space-y-1 rounded-lg bg-page px-3 py-2 text-[13px] lg:text-xs leading-relaxed text-mute">
                   {o.groups.map((g, i) => (
                     <div key={i}>
                     <p className="num">
@@ -157,7 +157,7 @@ export default function ComparePanel({
                         : t(lang, "jointExplainSolo", { sum: g.sum, max: POLICIES.joint.max })}
                     </p>
                     {o.groups!.length > 1 || g.minutes > 0 ? (
-                      <p className="num text-[11px] text-mute/80">
+                      <p className="num text-xs lg:text-[11px] text-mute/80">
                         {t(lang, "journeyTime", { n: g.minutes, max: POLICIES.joint.maxJourneyMin })}
                         {o.groups![i + 1]?.splitBy === "duration" && <> · {t(lang, "splitDuration")}</>}
                       </p>
@@ -171,8 +171,8 @@ export default function ComparePanel({
           );
         })}
       </ul>
-      <p className="mt-3 text-xs leading-relaxed text-mute">{t(lang, "asIf")}</p>
-      {anyEstimate && <p className="mt-1 text-xs leading-relaxed text-mute">{t(lang, "estimateNote")}</p>}
+      <p className="mt-3 text-[13px] lg:text-xs leading-relaxed text-mute">{t(lang, "asIf")}</p>
+      {anyEstimate && <p className="mt-1 text-[13px] lg:text-xs leading-relaxed text-mute">{t(lang, "estimateNote")}</p>}
     </div>
   );
 }

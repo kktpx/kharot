@@ -65,7 +65,7 @@ const isDark = () => document.documentElement.dataset.theme === "dark";
 function padding(el: HTMLElement) {
   const { width: w, height: h } = el.getBoundingClientRect();
   const wide = window.innerWidth >= 1024;
-  const p = wide ? { left: 470, top: 90, right: 72, bottom: 56 } : { left: 24, top: 410, right: 72, bottom: 150 };
+  const p = wide ? { left: 470, top: 90, right: 72, bottom: 56 } : { left: 24, top: Math.round((document.getElementById("topstack")?.getBoundingClientRect().bottom ?? 380) + 16), right: 72, bottom: 150 };
   // never ask for more padding than the map has room for
   const fit = (a: number, b: number, total: number) => (a + b > total * 0.8 ? [(a * total * 0.8) / (a + b), (b * total * 0.8) / (a + b)] : [a, b]);
   const [left, right] = fit(p.left, p.right, w);
@@ -174,7 +174,7 @@ export default function GeoMap({ lang, legs, active, hiddenLines, flyTo, onPick 
       type: "symbol",
       source: "stations",
       // interchanges earlier, everything else once zoomed into the city
-      minzoom: 9.5,
+      minzoom: window.innerWidth < 1024 ? 11 : 9.5,
       layout: {
         "text-field": ["get", latest.current.lang === "th" ? "name_th" : "name_en"] as never,
         "text-font": ["Noto Sans Bold"],
@@ -225,7 +225,7 @@ export default function GeoMap({ lang, legs, active, hiddenLines, flyTo, onPick 
 
     // tap a station: pick the closest one within a finger's width
     const hit = (point: { x: number; y: number }) => {
-      const r = window.matchMedia("(pointer: coarse)").matches ? 18 : 10;
+      const r = window.matchMedia("(pointer: coarse)").matches ? 24 : 10;
       const fs = m.getLayer("stations")
         ? m.queryRenderedFeatures([[point.x - r, point.y - r], [point.x + r, point.y + r]], { layers: ["stations"] })
         : [];

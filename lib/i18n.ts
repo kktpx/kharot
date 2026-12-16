@@ -180,6 +180,7 @@ const dict = {
   mapHideAll: { th: "ซ่อนทั้งหมด", en: "Hide all" },
   mapShowAll: { th: "แสดงทั้งหมด", en: "Show all" },
   close: { th: "ปิด", en: "Close" },
+  editTrip: { th: "แก้ไข", en: "Edit" },
   checkSource: { th: "ตรวจกับประกาศของผู้ให้บริการก่อนเดินทางจริง", en: "Check the operators' notices before you travel." },
 } as const;
 

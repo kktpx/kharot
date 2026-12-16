@@ -18,7 +18,8 @@ const num = Inter({
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: SITE_TITLE,
+  // short so it stays readable in a browser tab; the full title is kept for link previews
+  title: "Kharot | ค่ารถไฟฟ้า",
   description: SITE_DESCRIPTION,
   applicationName: SITE_NAME,
   // Share links carry the trip in ?r=…, so every variant points back to the home page.
