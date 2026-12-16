@@ -140,11 +140,11 @@ export default function GeoMap({ lang, legs, active, hiddenLines, flyTo, onPick 
       firstLabel,
     );
     m.addLayer(
-      { id: "lines-casing", type: "line", source: "lines", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": surface, "line-width": width([5, 3.5, 9, 5, 12, 7, 15, 10]), "line-opacity": 0.9 } },
+      { id: "lines-casing", type: "line", source: "lines", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": surface, "line-width": width([5, 4.5, 9, 6.5, 12, 8.5, 15, 12]), "line-opacity": 0.95 } },
       firstLabel,
     );
     m.addLayer(
-      { id: "lines", type: "line", source: "lines", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["get", "color"] as never, "line-width": width([5, 1.8, 9, 3, 12, 4.5, 15, 7]) } },
+      { id: "lines", type: "line", source: "lines", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["get", "color"] as never, "line-width": width([5, 2.4, 9, 4, 12, 6, 15, 9]) } },
       firstLabel,
     );
     m.addLayer({
@@ -152,10 +152,10 @@ export default function GeoMap({ lang, legs, active, hiddenLines, flyTo, onPick 
       type: "circle",
       source: "stations",
       paint: {
-        "circle-radius": width([5, 1.6, 8, 2.6, 10, 3.6, 12, 5, 14, 7, 16, 9]),
+        "circle-radius": width([5, 2.2, 8, 3.4, 10, 4.6, 12, 6.2, 14, 8.5, 16, 11]),
         "circle-color": surface,
         "circle-stroke-color": ["get", "color"] as never,
-        "circle-stroke-width": width([8, 1, 12, 2, 15, 3]),
+        "circle-stroke-width": width([8, 1.5, 12, 2.5, 15, 3.5]),
       },
     });
     m.addLayer({
@@ -163,7 +163,7 @@ export default function GeoMap({ lang, legs, active, hiddenLines, flyTo, onPick 
       type: "circle",
       source: "stations",
       paint: {
-        "circle-radius": width([5, 2.4, 8, 3.4, 10, 4.4, 12, 6, 14, 8, 16, 10]),
+        "circle-radius": width([5, 3, 8, 4.2, 10, 5.4, 12, 7, 14, 9.5, 16, 12]),
         "circle-color": ["get", "color"] as never,
         "circle-stroke-color": surface,
         "circle-stroke-width": 2,
@@ -174,17 +174,17 @@ export default function GeoMap({ lang, legs, active, hiddenLines, flyTo, onPick 
       type: "symbol",
       source: "stations",
       // interchanges earlier, everything else once zoomed into the city
-      minzoom: 11.5,
+      minzoom: 9.5,
       layout: {
         "text-field": ["get", latest.current.lang === "th" ? "name_th" : "name_en"] as never,
-        "text-font": ["Noto Sans Regular"],
-        "text-size": width([11.5, 11, 15, 13]),
+        "text-font": ["Noto Sans Bold"],
+        "text-size": width([9.5, 12, 15, 15]),
         "text-anchor": "top",
         "text-offset": [0, 0.9],
         "text-optional": true,
         "symbol-sort-key": ["case", ["get", "hub"], 0, 1] as never,
       },
-      paint: { "text-color": ink, "text-halo-color": surface, "text-halo-width": 1.6 },
+      paint: { "text-color": ink, "text-halo-color": surface, "text-halo-width": 2 },
     });
     applyData();
   };

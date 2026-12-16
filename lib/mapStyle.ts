@@ -96,6 +96,50 @@ function mapColors(v: unknown): unknown {
 const LABEL_FIELD = (lang: Lang) =>
   lang === "th" ? ["coalesce", ["get", "name:th"], ["get", "name"]] : ["coalesce", ["get", "name:en"], ["get", "name:latin"], ["get", "name"]];
 
+/** Recolour the OpenMapTiles style to look like the default Google Maps palette. */
+function googleLook(l: { type: string; id: string; layout?: Record<string, unknown>; paint?: Record<string, unknown>; [k: string]: unknown }) {
+  const sl = l["source-layer"] as string | undefined;
+  const paint = (l.paint ??= {});
+  const hide = () => (l.layout = { ...(l.layout ?? {}), visibility: "none" });
+  const id = l.id;
+  if (l.type === "background") paint["background-color"] = "#f1f3f4";
+  else if (l.type === "raster") {
+    paint["raster-saturation"] = -0.8;
+    paint["raster-opacity"] = 0.35;
+  } else if (l.type === "fill-extrusion") hide();
+  else if (l.type === "fill") {
+    const set = (c: string) => {
+      paint["fill-color"] = c;
+      delete paint["fill-pattern"];
+    };
+    if (sl === "water") set("#aadaff");
+    else if (sl === "park" || /wood|grass|wetland|pitch|track|cemetery/.test(id)) set("#c8e6c0");
+    else if (id === "landuse_residential") set("#eceff1");
+    else if (id === "landuse_hospital") set("#fbe3e0");
+    else if (id === "landuse_school") set("#ece9f6");
+    else if (sl === "aeroway") set("#e1e4e8");
+    else if (sl === "building") set("#e4e6e8");
+  } else if (l.type === "line") {
+    if (sl === "waterway") paint["line-color"] = "#aadaff";
+    else if (sl === "park") paint["line-color"] = "#c8e6c0";
+    else if (sl === "boundary") paint["line-color"] = "#a8a8b8";
+    else if (sl === "transportation") {
+      const road = /motorway|trunk_primary|secondary_tertiary|link/.test(id) ? "#e4e6e9" : /rail/.test(id) ? "#d5d8dc" : "#f0f1f3";
+      if (/casing/.test(id)) paint["line-color"] = "#d4d7db";
+      else if (/pedestrian|path/.test(id)) paint["line-color"] = "#f0f1f3";
+      else paint["line-color"] = road;
+    }
+  } else if (l.type === "symbol") {
+    if (sl === "housenumber") hide();
+    else if (sl === "poi") l.minzoom = Math.max((l.minzoom as number) ?? 0, 15);
+    const sp = (l.paint ??= {});
+    if (sl === "water_name" || sl === "waterway") sp["text-color"] = "#4a7fa8";
+    else sp["text-color"] = "#3c4043";
+    sp["text-halo-color"] = "#ffffff";
+    sp["text-halo-width"] = 1.5;
+  }
+}
+
 /** Base style → the style for this theme and language. Never mutates the cached original. */
 export function themedStyle(base: StyleSpecification, dark: boolean, lang: Lang): StyleSpecification {
   const style = structuredClone(base) as StyleSpecification;
@@ -104,6 +148,7 @@ export function themedStyle(base: StyleSpecification, dark: boolean, lang: Lang)
     if (l.type === "symbol" && l.layout && JSON.stringify(l.layout["text-field"] ?? "").includes('"name')) {
       l.layout["text-field"] = LABEL_FIELD(lang);
     }
+    googleLook(l as never);
     if (dark) {
       if (l.type === "raster") {
         l.layout = { ...(l.layout ?? {}), visibility: "none" }; // the shaded-relief picture is light only
