@@ -16,13 +16,15 @@ interface Props {
   /** a station that must not be offered, e.g. the origin when picking the destination */
   exclude?: string;
   disabled?: boolean;
+  /** shows the station at full contrast as non-editable (used for transfer origins) */
+  locked?: boolean;
   hint?: string;
   onPick: (stationId: string) => void;
   onFocus?: () => void;
 }
 
 /** Type-ahead station picker: shows the chosen station, opens a list while you type. */
-export default function StationField({ lang, label, placeholder, value, scope, exclude, disabled, hint, onPick, onFocus }: Props) {
+export default function StationField({ lang, label, placeholder, value, scope, exclude, disabled, locked, hint, onPick, onFocus }: Props) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [idx, setIdx] = useState(0);
@@ -87,28 +89,33 @@ export default function StationField({ lang, label, placeholder, value, scope, e
             aria-autocomplete="list"
             autoComplete="off"
             disabled={disabled}
-            value={open ? q : (station?.name[lang] ?? "")}
-            placeholder={open && station ? station.name[lang] : placeholder}
+            readOnly={locked}
+            value={!locked && open ? q : (station?.name[lang] ?? "")}
+            placeholder={!locked && open && station ? station.name[lang] : placeholder}
             onChange={(e) => {
+              if (locked) return;
               setQ(e.target.value);
               setIdx(0);
               setOpen(true);
             }}
             onFocus={() => {
+              onFocus?.();
+              if (locked) return;
               setQ("");
               setIdx(0);
               setOpen(true);
-              onFocus?.();
             }}
             onBlur={() => setTimeout(() => setOpen(false), 120)}
-            onKeyDown={onKey}
+            onKeyDown={(e) => {
+              if (!locked) onKey(e);
+            }}
             // 17px keeps iOS Safari from zooming the page when the field is focused
             className="block w-full truncate bg-transparent text-[17px] font-semibold leading-snug outline-none placeholder:font-normal placeholder:text-mute/70"
           />
         </div>
       </div>
 
-      {open && !disabled && (results.length > 0 || q.trim()) && (
+      {open && !disabled && !locked && (results.length > 0 || q.trim()) && (
         <ul
           id={listId}
           role="listbox"

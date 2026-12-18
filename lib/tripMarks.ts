@@ -1,4 +1,6 @@
-import { findPath } from "./route";
+import { LINES } from "@/data/lines";
+import { connectionsFrom, familyOf, findPath } from "./route";
+import type { FamilyId } from "./types";
 
 /** A leg while it is still being picked: either end may be missing. */
 export interface LegDraft {
@@ -31,4 +33,28 @@ export function tripMarks(legs: LegDraft[], active: number): TripMarks {
     }
   });
   return { markers, pathSets, paths };
+}
+
+/**
+ * Which line ids stay bright (`lit`) and which transfer lines are emphasized (`link`).
+ * Selecting any station highlights its own line immediately; transfer lines are only
+ * emphasized once a destination station with a transfer connection is chosen.
+ */
+export function lineHighlight(legs: LegDraft[]): { lit: string[]; link: string[] } {
+  const fams = new Set<FamilyId>();
+  for (const leg of legs) {
+    if (leg.from) fams.add(familyOf(leg.from));
+    if (leg.to) fams.add(familyOf(leg.to));
+  }
+  if (!fams.size) return { lit: [], link: [] };
+  const lit = LINES.filter((l) => fams.has(l.family)).map((l) => l.id);
+  const lastTo = legs[legs.length - 1]?.to;
+  const near = new Set<FamilyId>();
+  if (lastTo) {
+    for (const c of connectionsFrom(lastTo)) {
+      if (!fams.has(c.family)) near.add(c.family);
+    }
+  }
+  const link = LINES.filter((l) => near.has(l.family)).map((l) => l.id);
+  return { lit, link };
 }
