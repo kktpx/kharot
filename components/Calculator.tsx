@@ -341,7 +341,7 @@ export default function Calculator() {
           aria-label={t(lang, "mapLines")}
           aria-expanded={layersOpen}
           onClick={() => setLayersOpen((v) => !v)}
-          style={{ bottom: "calc(11.5rem + var(--sheet-h, 0px))" }}
+          style={{ bottom: "calc(14.75rem + var(--sheet-h, 0px))" }}
           className="absolute right-3 z-[500] grid h-11 w-11 place-items-center rounded-full border border-line bg-card shadow-card hover:bg-soft lg:hidden"
         >
           <svg aria-hidden width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round">
@@ -352,7 +352,7 @@ export default function Calculator() {
           <div
             role="dialog"
             aria-label={t(lang, "mapLines")}
-            style={{ bottom: "calc(11.5rem + var(--sheet-h, 0px))" }}
+            style={{ bottom: "calc(14.75rem + var(--sheet-h, 0px))" }}
             className="absolute inset-x-3 z-[620] max-h-[55dvh] overflow-y-auto rounded-2xl border border-line bg-card p-3 pr-16 shadow-card lg:hidden"
           >
             <div className="mb-1 flex items-center justify-between">

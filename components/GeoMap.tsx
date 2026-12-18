@@ -410,12 +410,32 @@ export default function GeoMap({ lang, legs, active, hiddenLines, flyTo, onPick 
     );
   };
 
+  const resetMap = () => {
+    const m = map.current;
+    const el = box.current;
+    if (!m || !el) return;
+    touched.current = true;
+    m.fitBounds(NETWORK_BOUNDS, { padding: padding(el), duration: reducedMotion() ? 0 : 900, maxZoom: 12.5 });
+  };
+
   return (
     <div className="absolute inset-0 overflow-hidden bg-[var(--map)]">
       <div ref={box} className="kharot-geo h-full w-full" role="application" aria-label={t(lang, "mapGeoLabel")} />
 
-      {/* Google-style controls: locate on its own, zoom as a pair */}
+      {/* Google-style controls: reset & locate on their own, zoom as a pair */}
       <div className="absolute right-3 z-[500] flex flex-col items-end gap-2" style={{ bottom: "calc(2.5rem + var(--sheet-h, 0px))" }}>
+        <button
+          type="button"
+          aria-label={t(lang, "mapReset")}
+          title={t(lang, "mapReset")}
+          onClick={resetMap}
+          className="grid h-11 w-11 place-items-center rounded-full border border-[var(--line)] bg-card text-ink shadow-card hover:bg-soft"
+        >
+          <svg aria-hidden width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+            <path d="M3 3v5h5" />
+          </svg>
+        </button>
         <button
           type="button"
           aria-label={t(lang, "mapLocate")}
