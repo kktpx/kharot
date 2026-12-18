@@ -5,6 +5,7 @@ import { connectionsFrom, familyById, familyOf, findPath, hubOf, stationById } f
 import { t } from "@/lib/i18n";
 import type { Lang } from "@/lib/types";
 import type { LegDraft } from "@/lib/tripMarks";
+import StationField from "./StationField";
 
 interface Props {
   lang: Lang;
@@ -12,6 +13,8 @@ interface Props {
   gaps: number[];
   active: number;
   onActivate: (i: number) => void;
+  onFocusLeg?: (i: number) => void;
+  onTo: (i: number, stationId: string) => void;
   onRemove: (i: number) => void;
   onGap: (i: number, minutes: number) => void;
   onAddLeg: (stationId: string) => void;
@@ -21,11 +24,10 @@ interface Props {
   compact?: boolean;
 }
 
-export default function LegList({ lang, legs, gaps, active, onActivate, onRemove, onGap, onAddLeg, startAt = 0, compact = false }: Props) {
+export default function LegList({ lang, legs, gaps, active, onActivate, onFocusLeg, onTo, onRemove, onGap, onAddLeg, startAt = 0, compact = false }: Props) {
   const last = legs[legs.length - 1];
   const conns = last?.to ? connectionsFrom(last.to) : [];
-  if (compact && !last?.to) return null;
-  if (compact && conns.length === 0 && legs.length <= startAt) return null;
+  if (compact && legs.length <= startAt && conns.length === 0) return null;
 
   return (
     <div className={compact ? "mt-3 rounded-2xl bg-page p-3" : undefined}>
@@ -87,12 +89,12 @@ export default function LegList({ lang, legs, gaps, active, onActivate, onRemove
                   {i + 1}
                 </span>
                 <div
-                  className={`flex min-h-[64px] flex-1 items-stretch rounded-xl border ${
-                    isActive ? "border-accent bg-soft/60" : "border-line bg-card"
+                  className={`min-w-0 flex-1 rounded-2xl border bg-card ${
+                    isActive ? "border-accent" : "border-line"
                   }`}
                 >
-                  <button type="button" onClick={() => onActivate(i)} aria-current={isActive} className="flex-1 px-3 py-2.5 text-left">
-                    <span className="flex flex-wrap items-center gap-x-2 text-[13px] lg:text-xs text-mute">
+                  <div className="flex items-center justify-between gap-2 border-b border-line/60 px-3 py-1.5">
+                    <button type="button" onClick={() => onActivate(i)} aria-current={isActive} className="flex flex-1 flex-wrap items-center gap-x-2 text-left text-[13px] text-mute lg:text-xs">
                       {fam && (
                         <span className="font-medium" style={{ color: fam.color }}>
                           {fam.name[lang]}
@@ -103,30 +105,43 @@ export default function LegList({ lang, legs, gaps, active, onActivate, onRemove
                           {hops} {t(lang, "stops")}
                         </span>
                       )}
-                    </span>
-                    <span className="mt-0.5 block text-[15px] leading-snug">
-                      <span className={leg.from ? "font-medium" : "text-mute"}>
-                        {leg.from ? stationById.get(leg.from)!.name[lang] : t(lang, "tapOrigin")}
-                      </span>
-                      <span className="px-1.5 text-mute">→</span>
-                      <span className={leg.to ? "font-medium" : "text-mute"}>
-                        {leg.to ? stationById.get(leg.to)!.name[lang] : leg.from ? t(lang, "tapDest") : "…"}
-                      </span>
-                    </span>
-                    {isActive && i > 0 && !leg.to && (
-                      <span className="mt-1 block text-[13px] lg:text-xs text-mute">{t(lang, "lockedFrom")}</span>
-                    )}
-                  </button>
-                  {i > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => onRemove(i)}
-                      aria-label={t(lang, "remove")}
-                      className="w-11 text-mute hover:text-ink"
-                    >
-                      ✕
                     </button>
-                  )}
+                    {i > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => onRemove(i)}
+                        aria-label={t(lang, "remove")}
+                        className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-mute hover:bg-soft hover:text-ink"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
+                  <StationField
+                    lang={lang}
+                    label={t(lang, "from")}
+                    placeholder={t(lang, "fromPlaceholder")}
+                    value={leg.from}
+                    locked
+                    onPick={() => {}}
+                    onFocus={() => onFocusLeg?.(i)}
+                  />
+                  <div aria-hidden className="mx-4 flex items-center gap-3.5">
+                    <span className="w-5" />
+                    <span className="h-px flex-1 bg-line" />
+                  </div>
+                  <StationField
+                    lang={lang}
+                    label={t(lang, "to")}
+                    placeholder={leg.from ? t(lang, "toPlaceholder") : t(lang, "toNeedsFrom")}
+                    value={leg.to}
+                    scope={leg.from ? familyOf(leg.from) : undefined}
+                    exclude={leg.from}
+                    disabled={!leg.from}
+                    hint={fam ? t(lang, "sameLineHint", { line: fam.name[lang] }) : undefined}
+                    onPick={(id) => onTo(i, id)}
+                    onFocus={() => onFocusLeg?.(i)}
+                  />
                 </div>
               </div>
             </li>

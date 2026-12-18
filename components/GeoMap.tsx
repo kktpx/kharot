@@ -10,9 +10,8 @@ import { distanceKm, nearestStation } from "@/lib/geo";
 import { t } from "@/lib/i18n";
 import { MAX_BOUNDS, MIN_ZOOM, THAILAND_BOUNDS } from "@/lib/mapConfig";
 import { blankStyle, loadBaseStyle, themedStyle } from "@/lib/mapStyle";
-import { LINES } from "@/data/lines";
-import { familyOf, lineById, stationById } from "@/lib/route";
-import { tripMarks, type LegDraft } from "@/lib/tripMarks";
+import { lineById, stationById } from "@/lib/route";
+import { lineHighlight, tripMarks, type LegDraft } from "@/lib/tripMarks";
 import type { Lang } from "@/lib/types";
 
 interface Props {
@@ -103,14 +102,14 @@ export default function GeoMap({ lang, legs, active, hiddenLines, flyTo, onPick 
   const marks = useMemo(() => tripMarks(legs, active), [legs, active]);
 
   // everything the overlay layers need, readable from event handlers created once
-  const latest = useRef({ lang, onPick, marks, hidden: hiddenLines });
-  latest.current = { lang, onPick, marks, hidden: hiddenLines };
+  const latest = useRef({ lang, onPick, marks, legs, hidden: hiddenLines });
+  latest.current = { lang, onPick, marks, legs, hidden: hiddenLines };
 
   /** push the current trip / filter state into the overlay layers (cheap: no layer is rebuilt) */
   const applyData = () => {
     const m = map.current;
     if (!m || !m.getSource("trip")) return;
-    const { marks: mk, hidden } = latest.current;
+    const { marks: mk, legs: curLegs, hidden } = latest.current;
     const hiddenArr = [...hidden];
     const visible = notHidden(hiddenArr);
     const drawn = ["all", visible, notStacked];
@@ -126,26 +125,17 @@ export default function GeoMap({ lang, legs, active, hiddenLines, flyTo, onPick 
     for (const id of ["stations", "station-labels"]) m.setFilter(id, drawn as never);
     m.setFilter("stations-hit", visible as never);
     const on = [...new Set([...mk.pathSets.keys(), ...mk.markers.keys()])];
-    // once a trip is picked, the other lines fade back so the chosen line stands out
-    const tripIds = [...new Set([...mk.pathSets.keys(), ...mk.markers.keys()])];
-    const fams = new Set(tripIds.map((id) => familyOf(id)));
-    const lit = LINES.filter((l) => fams.has(l.family)).map((l) => l.id);
-    // lines you can change to at an interchange on the trip's line stay visible, a little softer
-    const near = new Set<string>();
-    for (const h of INTERCHANGES) {
-      const hf = h.stationIds.map((id) => familyOf(id));
-      if (hf.some((f) => fams.has(f))) hf.forEach((f) => !fams.has(f) && near.add(f));
-    }
-    const link = LINES.filter((l) => near.has(l.family)).map((l) => l.id);
+    // highlight the chosen line(s); fade others, and only emphasize transfer lines once a destination is picked
+    const { lit, link } = lineHighlight(curLegs);
     const fade = (on: number, mid: number, off: number) =>
       (lit.length
         ? ["case", ["in", ["get", "lineId"], ["literal", lit]], on, ["in", ["get", "lineId"], ["literal", link]], mid, off]
         : on) as never;
-    m.setPaintProperty("lines", "line-opacity", fade(1, 0.75, 0.2));
-    m.setPaintProperty("lines-casing", "line-opacity", fade(0.95, 0.7, 0.15));
-    m.setPaintProperty("stations", "circle-opacity", fade(1, 0.85, 0.25));
-    m.setPaintProperty("stations", "circle-stroke-opacity", fade(1, 0.85, 0.25));
-    m.setPaintProperty("station-labels", "text-opacity", fade(1, 0.85, 0.25));
+    m.setPaintProperty("lines", "line-opacity", fade(1, 0.85, 0.2));
+    m.setPaintProperty("lines-casing", "line-opacity", fade(0.95, 0.8, 0.15));
+    m.setPaintProperty("stations", "circle-opacity", fade(1, 0.9, 0.25));
+    m.setPaintProperty("stations", "circle-stroke-opacity", fade(1, 0.9, 0.25));
+    m.setPaintProperty("station-labels", "text-opacity", fade(1, 0.9, 0.25));
     m.setPaintProperty("station-labels", "text-halo-width", 2);
     m.setFilter("stations-on", ["all", visible, ["in", ["get", "id"], ["literal", on]]] as never);
   };
@@ -352,7 +342,7 @@ export default function GeoMap({ lang, legs, active, hiddenLines, flyTo, onPick 
   useEffect(() => {
     applyData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [marks, hiddenLines]);
+  }, [marks, legs, hiddenLines]);
 
   // ---- A/B badges (a handful of DOM markers) ----
   useEffect(() => {

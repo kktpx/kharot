@@ -101,13 +101,13 @@ export default function Calculator() {
     flyTo(id);
   }
 
-  /** Destination field: same line as the origin only; other lines are added with "+ change line". */
-  function setTo(id: string) {
-    const from = legs[0]?.from;
+  /** Destination field for leg `i`: same line as its origin only; truncates any downstream legs that depended on the old hub. */
+  function setLegTo(i: number, id: string) {
+    const from = legs[i]?.from;
     if (!from || id === from || familyOf(id) !== familyOf(from)) return;
-    setLegs([{ from, to: id }]);
-    setGaps([]);
-    setActive(0);
+    setLegs([...legs.slice(0, i), { from, to: id }]);
+    setGaps(gaps.slice(0, i));
+    setActive(i);
     setToast(null);
     flyTo(from, id);
   }
@@ -121,6 +121,7 @@ export default function Calculator() {
     setLegs([...legs, { from: stationId }]);
     setGaps([...gaps, POLICIES.defaultTransferMin]);
     setActive(legs.length);
+    setEditing(true);
     flyTo(stationId);
   }
 
@@ -155,10 +156,10 @@ export default function Calculator() {
     }
     return out;
   }, [legs]);
-  // phones: once a trip is complete the form folds into a summary line, so the map stays visible
+  // phones: once every leg in the trip is complete, fold the form into a summary line so the map stays visible
   useEffect(() => {
-    if (done.length) setEditing(false);
-  }, [done]);
+    if (done.length && done.length === legs.length) setEditing(false);
+  }, [done, legs.length]);
   const collapsed = done.length > 0 && !editing;
   const doneGaps = useMemo(() => done.slice(1).map((_, i) => gaps[i] ?? POLICIES.defaultTransferMin), [done, gaps]);
 
@@ -388,7 +389,7 @@ export default function Calculator() {
               canSwap={done.length > 0}
               canCalculate={done.length > 0}
               onFrom={setFrom}
-              onTo={setTo}
+              onTo={(id) => setLegTo(0, id)}
               onFocusField={() => setActive(0)}
               onSwap={swapTrip}
               onPassenger={setPassenger}
@@ -404,6 +405,8 @@ export default function Calculator() {
                       startAt={1}
                       compact
                       onActivate={activate}
+                      onFocusLeg={setActive}
+                      onTo={setLegTo}
                       onRemove={removeLeg}
                       onGap={(i, m) => setGaps(gaps.map((g, k) => (k === i ? m : g)))}
                       onAddLeg={addLeg}
